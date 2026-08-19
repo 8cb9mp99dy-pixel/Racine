@@ -148,6 +148,25 @@ export function ContactForm(props: { id?: string }) {
           </Field>
         </div>
 
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Phone">
+            <input
+              type="tel"
+              className={inputCls}
+              value={contact.phone ?? ''}
+              onChange={(e) => patch({ phone: e.target.value || null })}
+            />
+          </Field>
+          <Field label="Email">
+            <input
+              type="email"
+              className={inputCls}
+              value={contact.email ?? ''}
+              onChange={(e) => patch({ email: e.target.value || null })}
+            />
+          </Field>
+        </div>
+
         <Field label="Circle">
           <ChoiceGrid<Circle>
             value={contact.circle}

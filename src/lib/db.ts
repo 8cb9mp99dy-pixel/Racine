@@ -65,6 +65,8 @@ export type ContactRow = {
   last_name: string | null;
   nickname: string | null;
   photo: string | null; // small data-URL, resized on capture
+  phone: string | null;
+  email: string | null;
   birthday: string | null; // YYYY-MM-DD, or 0000-MM-DD when year unknown
   circle: Circle;
   family_role: FamilyRole | null; // only meaningful when circle = family
@@ -212,6 +214,8 @@ export function withContactDefaults(row: ContactRow): ContactRow {
     family_role: row.family_role ?? null,
     occupation: row.occupation ?? null,
     education_level: row.education_level ?? null,
+    phone: row.phone ?? null,
+    email: row.email ?? null,
     deceased: row.deceased ?? false,
     deceased_date: row.deceased_date ?? null,
     tags: row.tags ?? [],

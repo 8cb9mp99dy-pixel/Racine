@@ -36,6 +36,8 @@ create table if not exists public.contact (
   last_name text,
   nickname text,
   photo text,
+  phone text,
+  email text,
   birthday text,
   circle text not null default 'acquaintances',
   family_role text,
@@ -78,6 +80,8 @@ create table if not exists public.contact (
 
 -- Additive migration for a project created before these columns existed.
 -- Safe to run repeatedly.
+alter table public.contact add column if not exists phone text;
+alter table public.contact add column if not exists email text;
 alter table public.contact add column if not exists family_role text;
 alter table public.contact add column if not exists occupation text;
 alter table public.contact add column if not exists education_level text;

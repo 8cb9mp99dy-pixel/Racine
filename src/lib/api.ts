@@ -24,6 +24,8 @@ export function blankContact(partial: Partial<ContactRow> = {}): ContactRow {
     last_name: null,
     nickname: null,
     photo: null,
+    phone: null,
+    email: null,
     birthday: null,
     circle: 'acquaintances',
     family_role: null,

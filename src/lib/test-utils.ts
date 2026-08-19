@@ -11,6 +11,8 @@ export function makeContact(over: Partial<ContactRow> = {}): ContactRow {
     last_name: null,
     nickname: null,
     photo: null,
+    phone: null,
+    email: null,
     birthday: null,
     circle: 'friends',
     family_role: null,

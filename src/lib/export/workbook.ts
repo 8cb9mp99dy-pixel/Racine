@@ -60,7 +60,7 @@ export async function buildFullWorkbook(): Promise<Blob> {
   const identity: SheetData = {
     name: 'People',
     columns: [
-      'First name', 'Last name', 'Nickname', 'Circle', 'Relative', 'Status', 'Warmth',
+      'First name', 'Last name', 'Nickname', 'Phone', 'Email', 'Circle', 'Relative', 'Status', 'Warmth',
       'Days since contact', 'Contact rhythm (days)', 'Birthday', 'Deceased', 'Date of passing',
       'Privacy', 'Worth meeting again', 'Added on', 'Last updated',
     ],
@@ -70,6 +70,8 @@ export async function buildFullWorkbook(): Promise<Blob> {
         c.first_name,
         c.last_name ?? '',
         c.nickname ?? '',
+        c.phone ?? '',
+        c.email ?? '',
         labelOf(CIRCLES, c.circle),
         labelOf(FAMILY_ROLES, c.family_role),
         STATUS_LABELS[contactStatus(c, last)],

@@ -17,7 +17,11 @@ describe('missingFields', () => {
   });
 
   it('is empty for a filled-in profile', () => {
-    const full = withCity({ met_place: 'Climbing gym', interests: ['climbing'] });
+    const full = withCity({
+      met_place: 'Climbing gym',
+      interests: ['climbing'],
+      phone: '+33 6 12 34 56 78',
+    });
     expect(missingFields(full)).toEqual([]);
     expect(completeness(full)).toBe(1);
   });

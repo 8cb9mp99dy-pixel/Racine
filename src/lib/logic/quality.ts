@@ -6,7 +6,13 @@ import type { ContactRow } from '../db';
  * import tends to produce).
  */
 
-export type MissingField = 'city' | 'birthday' | 'occupation' | 'how_we_met' | 'interests';
+export type MissingField =
+  | 'city'
+  | 'birthday'
+  | 'occupation'
+  | 'how_we_met'
+  | 'interests'
+  | 'reach';
 
 const FIELD_LABELS: Record<MissingField, string> = {
   city: 'No city',
@@ -14,6 +20,7 @@ const FIELD_LABELS: Record<MissingField, string> = {
   occupation: 'No occupation',
   how_we_met: 'No idea how you met',
   interests: 'No interests',
+  reach: 'No phone or email',
 };
 
 export function missingFieldLabel(field: MissingField): string {
@@ -30,12 +37,13 @@ export function missingFields(contact: ContactRow): MissingField[] {
     out.push('how_we_met');
   }
   if (contact.interests.length === 0) out.push('interests');
+  if (!contact.phone && !contact.email) out.push('reach');
   return out;
 }
 
 /** 0–1: how filled-in a profile is, across the fields that matter for recall. */
 export function completeness(contact: ContactRow): number {
-  const total = contact.circle === 'family' ? 4 : 5;
+  const total = contact.circle === 'family' ? 5 : 6;
   return (total - missingFields(contact).length) / total;
 }
 

@@ -39,7 +39,7 @@ function contactHaystacks(c: ContactRow): Haystack[] {
     },
     { weight: 3, text: [c.city, c.origin_city, c.met_place, c.met_context].filter(Boolean).join(' ') },
     { weight: 2, text: [c.notes, c.last_topic, c.goal, c.family_notes, c.gift_notes].filter(Boolean).join(' ') },
-    { weight: 1, text: [c.introduced_by].filter(Boolean).join(' ') },
+    { weight: 1, text: [c.introduced_by, c.phone, c.email].filter(Boolean).join(' ') },
   ];
 }
 

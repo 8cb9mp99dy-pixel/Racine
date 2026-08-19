@@ -119,6 +119,8 @@ export function ContactDetail(props: { id: string }) {
       `${contact.origin_city}${contact.origin_country ? `, ${countryName(contact.origin_country)}` : ''}`,
     ]);
   }
+  if (contact.deceased && contact.phone) details.push(['Phone', contact.phone]);
+  if (contact.deceased && contact.email) details.push(['Email', contact.email]);
   if (contact.family_notes) details.push(['Family', contact.family_notes]);
   if (contact.circle !== 'family' && (contact.met_place || contact.met_context || contact.met_date)) {
     details.push([
@@ -190,6 +192,27 @@ export function ContactDetail(props: { id: string }) {
             profile stays here, untouched and editable. Racine will not suggest reaching out.
           </p>
         </Card>
+      )}
+
+      {(contact.phone || contact.email) && !contact.deceased && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {contact.phone && (
+            <a
+              href={`tel:${contact.phone.replace(/\s/g, '')}`}
+              className="rounded-lg border border-line px-3 py-2 text-xs"
+            >
+              {contact.phone}
+            </a>
+          )}
+          {contact.email && (
+            <a
+              href={`mailto:${contact.email}`}
+              className="rounded-lg border border-line px-3 py-2 text-xs"
+            >
+              {contact.email}
+            </a>
+          )}
+        </div>
       )}
 
       <div className="mb-7 grid grid-cols-3 gap-2">

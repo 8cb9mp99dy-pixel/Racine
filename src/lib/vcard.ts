@@ -63,6 +63,12 @@ export function parseVcards(text: string): ParsedCard[] {
         }
         break;
       }
+      case 'TEL':
+        if (!current.phone) current.phone = value;
+        break;
+      case 'EMAIL':
+        if (!current.email) current.email = value;
+        break;
       case 'NICKNAME':
         current.nickname = value;
         break;

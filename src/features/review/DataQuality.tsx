@@ -11,7 +11,14 @@ import {
 import { softDelete } from '../../lib/api';
 import { useNav } from '../../lib/nav';
 
-const FIELDS: MissingField[] = ['city', 'birthday', 'occupation', 'how_we_met', 'interests'];
+const FIELDS: MissingField[] = [
+  'reach',
+  'city',
+  'birthday',
+  'occupation',
+  'how_we_met',
+  'interests',
+];
 
 /** Housekeeping: what is missing, and who looks entered twice. */
 export function DataQuality() {
