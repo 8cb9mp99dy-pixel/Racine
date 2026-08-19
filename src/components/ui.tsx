@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import type { ContactRow } from '../lib/db';
 import type { ContactStatus } from '../lib/logic/status';
+import { Icon } from './Icon';
 
 export function Section(props: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mb-6">
-      <div className="mb-2 flex items-center justify-between px-1">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+    <section className="mb-7">
+      <div className="mb-2 flex items-center justify-between px-0.5">
+        <h2 className="text-2xs font-semibold uppercase tracking-[0.14em] text-muted">
           {props.title}
         </h2>
         {props.action}
@@ -20,8 +21,8 @@ export function Card(props: { children: ReactNode; onClick?: () => void; classNa
   return (
     <div
       onClick={props.onClick}
-      className={`rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-200/70 dark:bg-gray-900 dark:ring-gray-800 ${
-        props.onClick ? 'cursor-pointer active:bg-gray-50 dark:active:bg-gray-800' : ''
+      className={`rounded-xl border border-line bg-surface p-3.5 ${
+        props.onClick ? 'cursor-pointer transition-colors active:bg-soft' : ''
       } ${props.className ?? ''}`}
     >
       {props.children}
@@ -40,10 +41,10 @@ export function Chip(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+      className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-xs transition-colors ${
         active
-          ? 'bg-accent-600 text-white'
-          : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+          ? 'border-ink bg-ink text-page font-medium'
+          : 'border-line bg-surface text-muted'
       }`}
     >
       {props.label}
@@ -52,21 +53,23 @@ export function Chip(props: {
 }
 
 const STATUS_COLORS: Record<ContactStatus, string> = {
-  active: 'bg-emerald-500',
-  drifting: 'bg-amber-500',
-  lost: 'bg-rose-500',
+  active: 'bg-ok',
+  drifting: 'bg-warn',
+  lost: 'bg-alert',
+  memory: 'bg-muted',
 };
 
 export const STATUS_LABELS: Record<ContactStatus, string> = {
   active: 'Active',
   drifting: 'Drifting',
   lost: 'Lost touch',
+  memory: 'In memory',
 };
 
 export function StatusDot(props: { status: ContactStatus }) {
   return (
     <span
-      className={`inline-block h-2 w-2 shrink-0 rounded-full ${STATUS_COLORS[props.status]}`}
+      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_COLORS[props.status]}`}
       title={STATUS_LABELS[props.status]}
     />
   );
@@ -74,77 +77,87 @@ export function StatusDot(props: { status: ContactStatus }) {
 
 export function contactDisplayName(c: ContactRow): string {
   const full = [c.first_name, c.last_name].filter(Boolean).join(' ');
-  return c.nickname ? `${full || c.nickname} ${full ? `“${c.nickname}”` : ''}`.trim() : full;
+  if (!full) return c.nickname ?? 'Unnamed';
+  return c.nickname ? `${full} (${c.nickname})` : full;
 }
-
-const AVATAR_COLORS = [
-  'bg-rose-500', 'bg-amber-500', 'bg-emerald-500', 'bg-sky-500',
-  'bg-violet-500', 'bg-fuchsia-500', 'bg-teal-500', 'bg-indigo-500',
-];
 
 export function Avatar(props: { contact: ContactRow; size?: 'sm' | 'md' | 'lg' }) {
   const { contact } = props;
   const size = props.size ?? 'md';
-  const cls = size === 'sm' ? 'h-8 w-8 text-xs' : size === 'lg' ? 'h-16 w-16 text-xl' : 'h-11 w-11 text-sm';
+  const cls =
+    size === 'sm' ? 'h-8 w-8 text-2xs' : size === 'lg' ? 'h-16 w-16 text-lg' : 'h-10 w-10 text-xs';
   if (contact.photo) {
-    return <img src={contact.photo} alt="" className={`${cls} shrink-0 rounded-full object-cover`} />;
+    return (
+      <img
+        src={contact.photo}
+        alt=""
+        className={`${cls} shrink-0 rounded-full object-cover ${
+          contact.deceased ? 'grayscale' : ''
+        }`}
+      />
+    );
   }
   const initials = (contact.first_name[0] ?? '?') + (contact.last_name?.[0] ?? '');
-  let hash = 0;
-  for (const ch of contact.id) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
-  const color = AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
   return (
     <div
-      className={`${cls} flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${color}`}
+      className={`${cls} flex shrink-0 items-center justify-center rounded-full border border-line bg-soft font-medium tracking-wide text-muted`}
     >
       {initials.toUpperCase()}
     </div>
   );
 }
 
-export function EmptyState(props: { icon?: string; title: string; hint?: string }) {
+export function EmptyState(props: { title: string; hint?: string }) {
   return (
-    <div className="flex flex-col items-center gap-1 py-10 text-center">
-      {props.icon && <div className="text-3xl">{props.icon}</div>}
-      <div className="font-medium text-gray-700 dark:text-gray-300">{props.title}</div>
-      {props.hint && <div className="max-w-xs text-sm text-gray-500">{props.hint}</div>}
+    <div className="flex flex-col items-center gap-1.5 py-12 text-center">
+      <div className="text-sm font-medium">{props.title}</div>
+      {props.hint && <div className="max-w-xs text-xs leading-relaxed text-muted">{props.hint}</div>}
     </div>
   );
 }
 
 /** Full-screen sheet used for detail views, forms and flows. */
-export function Sheet(props: { title: string; onClose: () => void; action?: ReactNode; children: ReactNode }) {
+export function Sheet(props: {
+  title: string;
+  onClose: () => void;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-gray-50 dark:bg-gray-950">
+    <div className="fixed inset-0 z-40 flex flex-col bg-page">
       <header
-        className="flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+        className="flex items-center justify-between gap-2 border-b border-line bg-surface/90 px-2 py-2 backdrop-blur-xl"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
       >
         <button
           type="button"
           onClick={props.onClose}
-          className="rounded-lg px-2 py-1 text-accent-600 dark:text-accent-400"
+          className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-sm text-muted"
         >
-          ← Back
+          <Icon name="chevron-left" size={18} />
+          Back
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-center font-semibold">{props.title}</h1>
-        <div className="min-w-[3rem] text-right">{props.action}</div>
+        <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{props.title}</h1>
+        <div className="min-w-[3.5rem] text-right text-sm">{props.action}</div>
       </header>
-      <div className="flex-1 overflow-y-auto p-3 pb-24">{props.children}</div>
+      <div className="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-3 pb-28 pt-4">
+        {props.children}
+      </div>
     </div>
   );
 }
 
 export const inputCls =
-  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-accent-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
+  'w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder-muted outline-none transition-colors focus:border-ink';
 
-export function Field(props: { label: string; children: ReactNode }) {
+export function Field(props: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+      <span className="mb-1.5 block text-2xs font-medium uppercase tracking-[0.1em] text-muted">
         {props.label}
       </span>
       {props.children}
+      {props.hint && <span className="mt-1 block text-2xs text-muted">{props.hint}</span>}
     </label>
   );
 }
@@ -161,21 +174,84 @@ export function PrimaryButton(props: {
       type={props.type ?? 'button'}
       onClick={props.onClick}
       disabled={props.disabled}
-      className={`rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm active:bg-accent-700 disabled:opacity-40 ${props.className ?? ''}`}
+      className={`rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-page transition-opacity active:opacity-80 disabled:opacity-25 ${
+        props.className ?? ''
+      }`}
     >
       {props.children}
     </button>
   );
 }
 
-export function GhostButton(props: { children: ReactNode; onClick?: () => void; className?: string }) {
+export function GhostButton(props: {
+  children: ReactNode;
+  onClick?: () => void;
+  className?: string;
+}) {
   return (
     <button
       type="button"
       onClick={props.onClick}
-      className={`rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300 ${props.className ?? ''}`}
+      className={`rounded-lg border border-line px-4 py-2.5 text-sm text-ink transition-colors active:bg-soft ${
+        props.className ?? ''
+      }`}
     >
       {props.children}
     </button>
+  );
+}
+
+/** Small inline segmented control — the app's only "tabs within a screen". */
+export function Segmented<T extends string>(props: {
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`inline-flex rounded-lg border border-line p-0.5 ${props.className ?? ''}`}>
+      {props.options.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => props.onChange(value)}
+          className={`rounded-[7px] px-3 py-1.5 text-xs transition-colors ${
+            props.value === value ? 'bg-ink font-medium text-page' : 'text-muted'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Choice grid used across the capture and edit forms. */
+export function ChoiceGrid<T extends string>(props: {
+  value: T | null;
+  options: [T, string][];
+  onChange: (value: T | null) => void;
+  columns?: number;
+  clearable?: boolean;
+}) {
+  const columns = props.columns ?? 2;
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))` }}>
+      {props.options.map(([value, label]) => {
+        const active = props.value === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => props.onChange(active && props.clearable !== false ? null : value)}
+            className={`rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+              active ? 'border-ink bg-ink font-medium text-page' : 'border-line text-ink active:bg-soft'
+            }`}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

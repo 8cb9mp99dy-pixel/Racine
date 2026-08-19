@@ -38,11 +38,14 @@ create table if not exists public.contact (
   photo text,
   birthday text,
   circle text not null default 'acquaintances',
+  family_role text,
   tags text[] not null default '{}',
   interests text[] not null default '{}',
+  occupation text,
   job text,
   company text,
   education text,
+  education_level text,
   family_notes text,
   city text,
   country text,
@@ -68,8 +71,18 @@ create table if not exists public.contact (
   gifts jsonb not null default '[]'::jsonb,
   gift_notes text,
   privacy text not null default 'normal',
-  to_meet_again boolean not null default false
+  to_meet_again boolean not null default false,
+  deceased boolean not null default false,
+  deceased_date text
 );
+
+-- Additive migration for a project created before these columns existed.
+-- Safe to run repeatedly.
+alter table public.contact add column if not exists family_role text;
+alter table public.contact add column if not exists occupation text;
+alter table public.contact add column if not exists education_level text;
+alter table public.contact add column if not exists deceased boolean not null default false;
+alter table public.contact add column if not exists deceased_date text;
 
 -- ------------------------------------------------------------ interaction
 create table if not exists public.interaction (

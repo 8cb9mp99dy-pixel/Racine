@@ -1,6 +1,15 @@
 import { useMemo, useState } from 'react';
-import { useContacts, useLastInteractionMap } from '../../lib/hooks';
-import { Avatar, Card, EmptyState, PrimaryButton, Section, contactDisplayName, inputCls } from '../../components/ui';
+import { useContacts } from '../../lib/hooks';
+import {
+  Avatar,
+  Card,
+  EmptyState,
+  PrimaryButton,
+  Section,
+  Segmented,
+  contactDisplayName,
+  inputCls,
+} from '../../components/ui';
 import { blankReminder, saveReminder, updateContact } from '../../lib/api';
 import { addDays, daysAgo, todayYmd } from '../../lib/dates';
 import { useNav } from '../../lib/nav';
@@ -11,14 +20,13 @@ import { useNav } from '../../lib/nav';
  */
 export function EventMode() {
   const contacts = useContacts();
-  const lastMap = useLastInteractionMap();
   const { push, openContact } = useNav();
   const [tab, setTab] = useState<'before' | 'debrief'>('before');
   const [filter, setFilter] = useState('');
   const [targets, setTargets] = useState<Set<string>>(new Set());
   const [intents, setIntents] = useState<Record<string, string>>({});
 
-  // Debrief works on the people captured in the last 3 days.
+  // Debrief works on the people captured in the last three days.
   const recent = useMemo(
     () => contacts.filter((c) => daysAgo(c.created_at) <= 3),
     [contacts],
@@ -26,42 +34,34 @@ export function EventMode() {
 
   const candidates = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return contacts.filter((c) =>
-      q
-        ? [c.first_name, c.last_name, c.job, c.company, c.city, ...c.tags]
-            .filter(Boolean)
-            .some((v) => v!.toLowerCase().includes(q))
-        : true,
-    );
+    return contacts
+      .filter((c) => !c.deceased)
+      .filter((c) =>
+        q
+          ? [c.first_name, c.last_name, c.job, c.company, c.city, ...c.tags]
+              .filter(Boolean)
+              .some((v) => v!.toLowerCase().includes(q))
+          : true,
+      );
   }, [contacts, filter]);
 
   return (
     <div>
-      <div className="mb-3 flex gap-1.5">
-        <button
-          type="button"
-          onClick={() => setTab('before')}
-          className={`flex-1 rounded-xl py-2 text-sm font-medium ${
-            tab === 'before' ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800'
-          }`}
-        >
-          Before the event
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('debrief')}
-          className={`flex-1 rounded-xl py-2 text-sm font-medium ${
-            tab === 'debrief' ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800'
-          }`}
-        >
-          Debrief
-        </button>
+      <div className="mb-5">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            ['before', 'Before'],
+            ['debrief', 'Debrief'],
+          ]}
+        />
       </div>
 
       {tab === 'before' && (
-        <Section title={`Target list (${targets.size} selected)`}>
+        <Section title={`Target list · ${targets.size} selected`}>
           <input
-            className={`${inputCls} mb-2`}
+            className={`${inputCls} mb-2.5`}
             placeholder="Filter by role, company, city, tag…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -74,14 +74,14 @@ export function EventMode() {
                   <div className="flex items-center gap-3">
                     <Avatar contact={c} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{contactDisplayName(c)}</div>
-                      <div className="truncate text-xs text-gray-500">
-                        {[c.job, c.company].filter(Boolean).join(' @ ') || '—'}
+                      <div className="truncate text-sm">{contactDisplayName(c)}</div>
+                      <div className="truncate text-2xs text-muted">
+                        {[c.job, c.company].filter(Boolean).join(' · ') || '—'}
                       </div>
                       {selected && (
                         <input
-                          className={`${inputCls} mt-1.5`}
-                          placeholder="Intention — “ask about their move to product”"
+                          className={`${inputCls} mt-2`}
+                          placeholder="Intention for this conversation"
                           value={intents[c.id] ?? ''}
                           onChange={(e) => setIntents((s) => ({ ...s, [c.id]: e.target.value }))}
                         />
@@ -97,13 +97,11 @@ export function EventMode() {
                           return next;
                         })
                       }
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                        selected
-                          ? 'bg-accent-600 text-white'
-                          : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+                      className={`rounded-md border px-2.5 py-1 text-2xs ${
+                        selected ? 'border-ink bg-ink text-page' : 'border-line text-muted'
                       }`}
                     >
-                      {selected ? '✓' : '+'}
+                      {selected ? 'Selected' : 'Add'}
                     </button>
                   </div>
                 </Card>
@@ -139,12 +137,11 @@ export function EventMode() {
         <Section title="People you just met">
           {recent.length === 0 ? (
             <EmptyState
-              icon="🎪"
               title="No fresh contacts"
-              hint="Capture the people you met (People tab, + button) and triage them here."
+              hint="Capture the people you met from the People tab, then triage them here."
             />
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {recent.map((c) => (
                 <Card key={c.id}>
                   <div className="flex items-center gap-3">
@@ -153,16 +150,16 @@ export function EventMode() {
                       <button
                         type="button"
                         onClick={() => openContact(c.id)}
-                        className="truncate text-left text-sm font-medium"
+                        className="truncate text-left text-sm"
                       >
                         {contactDisplayName(c)}
                       </button>
-                      <div className="truncate text-xs text-gray-500">
+                      <div className="truncate text-2xs text-muted">
                         {[c.job, c.met_place].filter(Boolean).join(' · ') || '—'}
                       </div>
                     </div>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  <div className="mt-3 grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
                       onClick={async () => {
@@ -177,40 +174,35 @@ export function EventMode() {
                           true,
                         );
                       }}
-                      className="rounded-lg bg-accent-600 px-2 py-1.5 text-[11px] font-semibold text-white"
+                      className="rounded-md bg-ink px-2 py-1.5 text-2xs font-medium text-page"
                     >
                       Follow up
                     </button>
                     <button
                       type="button"
                       onClick={() => void updateContact(c.id, { pipeline: 'met', to_meet_again: true })}
-                      className="rounded-lg bg-gray-100 px-2 py-1.5 text-[11px] font-medium dark:bg-gray-800"
+                      className="rounded-md border border-line px-2 py-1.5 text-2xs"
                     >
                       Keep warm
                     </button>
                     <button
                       type="button"
                       onClick={() => void updateContact(c.id, { pipeline: 'met', to_meet_again: false })}
-                      className="rounded-lg bg-gray-100 px-2 py-1.5 text-[11px] font-medium dark:bg-gray-800"
+                      className="rounded-md border border-line px-2 py-1.5 text-2xs"
                     >
-                      Not a priority
+                      Not now
                     </button>
                   </div>
                   <button
                     type="button"
                     onClick={() => push({ kind: 'log', contactId: c.id })}
-                    className="mt-1.5 w-full text-[11px] font-medium text-accent-600 dark:text-accent-400"
+                    className="mt-2 w-full text-2xs text-muted underline"
                   >
-                    + Log what you talked about
+                    Log what you talked about
                   </button>
                 </Card>
               ))}
             </div>
-          )}
-          {lastMap.size === 0 && recent.length > 0 && (
-            <p className="mt-2 px-1 text-xs text-gray-500">
-              Tip: logging the conversation now is what makes the follow-up feel personal later.
-            </p>
           )}
         </Section>
       )}

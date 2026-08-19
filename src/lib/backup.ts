@@ -61,8 +61,9 @@ export async function importBackup(raw: string): Promise<{ imported: number }> {
 export async function exportContactsCsv(): Promise<string> {
   const contacts = (await db.contact.toArray()).filter((c) => !c.deleted);
   const columns = [
-    'first_name', 'last_name', 'nickname', 'circle', 'job', 'company', 'city', 'country',
-    'birthday', 'met_date', 'met_place', 'met_context', 'introduced_by', 'tags', 'interests', 'notes',
+    'first_name', 'last_name', 'nickname', 'circle', 'family_role', 'occupation', 'job', 'company',
+    'education_level', 'education', 'city', 'country', 'birthday', 'deceased', 'deceased_date',
+    'met_date', 'met_place', 'met_context', 'introduced_by', 'tags', 'interests', 'notes',
   ] as const;
   const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [columns.join(',')];

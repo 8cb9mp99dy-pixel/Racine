@@ -12,11 +12,12 @@ export function startSync(): void {
   stop = null;
   if (!getSyncConfig()) return;
 
-  void pullAll();
+  const safePull = () => void pullAll().catch(() => {});
+  safePull();
   const stopFlush = startFlushTriggers();
   const stopRealtime = startRealtimeSync();
 
-  const pullTrigger = () => void pullAll();
+  const pullTrigger = safePull;
   window.addEventListener('focus', pullTrigger);
   window.addEventListener('online', pullTrigger);
   const interval = setInterval(pullTrigger, 60_000);

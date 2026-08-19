@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type ContactRow, type InteractionRow } from './db';
+import { db, withContactDefaults, type ContactRow, type InteractionRow } from './db';
 import { getProfile, getStrictLocal, type MyProfile } from './settings';
 import { getSyncConfig } from './supabase';
 import { useEffect, useState } from 'react';
@@ -10,9 +10,18 @@ export function useContacts(): ContactRow[] {
       const rows = await db.contact.toArray();
       return rows
         .filter((c) => !c.deleted)
+        .map(withContactDefaults)
         .sort((a, b) => a.first_name.localeCompare(b.first_name));
     }, []) ?? []
   );
+}
+
+export function useContact(id: string | undefined): ContactRow | undefined {
+  return useLiveQuery(async () => {
+    if (!id) return undefined;
+    const row = await db.contact.get(id);
+    return row ? withContactDefaults(row) : undefined;
+  }, [id]);
 }
 
 export function useAllInteractions(): InteractionRow[] {

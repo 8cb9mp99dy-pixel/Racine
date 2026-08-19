@@ -3,19 +3,10 @@ import { blankInteraction, blankReminder, saveInteraction, saveReminder, updateC
 import { db, type InteractionRow, type InteractionType } from '../../lib/db';
 import { addDays, todayYmd } from '../../lib/dates';
 import { detectPromises } from '../../lib/logic/promises';
+import { INTERACTION_TYPES } from '../../lib/labels';
 import { useNav } from '../../lib/nav';
-import { Field, PrimaryButton, Sheet, inputCls } from '../../components/ui';
+import { ChoiceGrid, Field, PrimaryButton, Sheet, inputCls } from '../../components/ui';
 import { VoiceNoteButton } from './VoiceNoteButton';
-
-const TYPES: { id: InteractionType; label: string }[] = [
-  { id: 'message', label: '💬 Message' },
-  { id: 'call', label: '📞 Call' },
-  { id: 'coffee', label: '☕️ Coffee' },
-  { id: 'meetup', label: '🤝 Met up' },
-  { id: 'event', label: '🎪 Event' },
-  { id: 'gift', label: '🎁 Gift' },
-  { id: 'other', label: '✨ Other' },
-];
 
 export function LogInteraction(props: { contactId: string }) {
   const { pop } = useNav();
@@ -29,7 +20,6 @@ export function LogInteraction(props: { contactId: string }) {
     if (row.summary?.trim()) {
       await updateContact(props.contactId, { last_topic: row.summary.trim() });
     }
-    // Promises inside the note become reminders.
     for (const promise of detectPromises(row.notes ?? '')) {
       await saveReminder(
         blankReminder({
@@ -58,27 +48,18 @@ export function LogInteraction(props: { contactId: string }) {
 
   return (
     <Sheet title="Log interaction" onClose={pop}>
-      <div className="space-y-4">
+      <div className="space-y-6">
         <Field label="Type">
-          <div className="flex flex-wrap gap-1.5">
-            {TYPES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => patch({ type: t.id })}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                  row.type === t.id
-                    ? 'bg-accent-600 text-white'
-                    : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <ChoiceGrid<InteractionType>
+            value={row.type}
+            clearable={false}
+            onChange={(v) => v && patch({ type: v })}
+            options={INTERACTION_TYPES}
+            columns={4}
+          />
         </Field>
 
-        <Field label="When (a future date plans it in your relational agenda)">
+        <Field label="When" hint="A future date plans it into your relational agenda.">
           <input
             type="datetime-local"
             className={inputCls}
@@ -87,35 +68,24 @@ export function LogInteraction(props: { contactId: string }) {
           />
         </Field>
 
-        <Field label="Who initiated?">
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                ['me', 'Me'],
-                ['them', 'Them'],
-                ['mutual', 'Mutual'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => patch({ direction: id })}
-                className={`rounded-xl px-3 py-2 text-sm font-medium ${
-                  row.direction === id
-                    ? 'bg-accent-600 text-white'
-                    : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <Field label="Who reached out?">
+          <ChoiceGrid
+            value={row.direction}
+            clearable={false}
+            onChange={(v) => v && patch({ direction: v })}
+            options={[
+              ['me', 'Me'],
+              ['them', 'Them'],
+              ['mutual', 'Mutual'],
+            ]}
+            columns={3}
+          />
         </Field>
 
-        <Field label="Memorable topic (one line)">
+        <Field label="Memorable topic">
           <input
             className={inputCls}
-            placeholder="“Interviewing at Doctolib next week”"
+            placeholder="Interviewing at Doctolib next week"
             value={row.summary ?? ''}
             onChange={(e) => patch({ summary: e.target.value || null })}
           />
@@ -123,34 +93,32 @@ export function LogInteraction(props: { contactId: string }) {
 
         <Field label="Notes">
           <textarea
-            className={`${inputCls} min-h-24`}
+            className={`${inputCls} min-h-28`}
             value={row.notes ?? ''}
             onChange={(e) => {
               patch({ notes: e.target.value || null });
               setDetected(detectPromises(e.target.value));
             }}
-            placeholder="Details, promises (“I need to send her…”), follow-ups…"
+            placeholder="Details, promises, follow-ups…"
           />
-          <div className="mt-1.5 flex items-center justify-between">
+          <div className="mt-2 flex items-center justify-between">
             {detected.length > 0 ? (
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                ✓ {detected.length} promise{detected.length > 1 ? 's' : ''} detected → reminder on save
+              <span className="text-2xs text-ok">
+                {detected.length} promise{detected.length > 1 ? 's' : ''} → reminder on save
               </span>
             ) : (
               <span />
             )}
-            <VoiceNoteButton
-              onText={(t) => patch({ notes: row.notes ? `${row.notes} ${t}` : t })}
-            />
+            <VoiceNoteButton onText={(t) => patch({ notes: row.notes ? `${row.notes} ${t}` : t })} />
           </div>
         </Field>
 
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2.5 text-sm">
           <input
             type="checkbox"
             checked={row.needs_reply}
             onChange={(e) => patch({ needs_reply: e.target.checked })}
-            className="h-4 w-4 accent-indigo-600"
+            className="h-4 w-4 accent-black dark:accent-white"
           />
           Awaiting their reply
         </label>

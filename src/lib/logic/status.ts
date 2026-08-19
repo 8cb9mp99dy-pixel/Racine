@@ -1,6 +1,6 @@
 import type { Circle, ContactRow, Energy } from '../db';
 
-export type ContactStatus = 'active' | 'drifting' | 'lost';
+export type ContactStatus = 'active' | 'drifting' | 'lost' | 'memory';
 
 const CIRCLE_DEFAULT_DAYS: Record<Circle, number> = {
   family: 30,
@@ -41,12 +41,17 @@ export function daysSinceTouch(
   return Math.floor((now.getTime() - ref) / 86_400_000);
 }
 
-/** active: within cadence · drifting: up to 2.5x cadence · lost: beyond. */
+/**
+ * active: within cadence · drifting: up to 2.5x cadence · lost: beyond.
+ * Someone who has passed away is never "lost touch" — their file rests at
+ * `memory`, and nothing in the app nudges about them again.
+ */
 export function contactStatus(
   contact: ContactRow,
   lastInteractionIso: string | null,
   now = new Date(),
 ): ContactStatus {
+  if (contact.deceased) return 'memory';
   const days = daysSinceTouch(contact, lastInteractionIso, now);
   const freq = effectiveFrequencyDays(contact);
   if (days <= freq) return 'active';
@@ -54,11 +59,16 @@ export function contactStatus(
   return 'lost';
 }
 
-/** Positive when a follow-up is overdue (days past the cadence). */
+/**
+ * Positive when a follow-up is overdue (days past the cadence). Always
+ * negative-infinity for someone who has died, so they never surface in any
+ * "reach out" list.
+ */
 export function daysOverdue(
   contact: ContactRow,
   lastInteractionIso: string | null,
   now = new Date(),
 ): number {
+  if (contact.deceased) return -Infinity;
   return daysSinceTouch(contact, lastInteractionIso, now) - effectiveFrequencyDays(contact);
 }

@@ -31,15 +31,27 @@ matters. This file is about how to work in this repo, not a changelog.
 
 ## UI conventions
 
-- Five tabs, Globe first — the globe is the home screen.
+- Five tabs, Globe first — the globe is the home screen, drawn on the page
+  background with no card around it.
+- Minimalist: one neutral scale, one accent, three status hues, all as CSS
+  variables in `index.css` surfaced as Tailwind tokens. Never hardcode a
+  hex or a `gray-500`-style class in a component.
+- **No emoji in the UI.** Iconography is `components/Icon.tsx` only.
 - English UI throughout, mobile-first, safe-area padding on fixed chrome.
 - Full-screen flows are `<Sheet>` overlays pushed via `useNav()`, not routes.
 - Booleans are never IndexedDB index keys; filter them client-side.
 - Tone in user-facing copy: warm, never guilt-inducing ("3 links quietly
   drifting — no pressure"), never robotic.
+- Someone marked `deceased` is never nudged about: no follow-ups, no
+  overdue lists, no reminders surfacing in Today. Their status reads "In
+  memory" and dates become remembrance. Everything stays editable.
+- Swap the top overlay with `replace()` from `lib/nav.tsx` rather than
+  `pop()` then `push()` — the latter can leave both sheets mounted.
 
 ## Testing
 
 `npm test` runs Vitest against the pure logic. Keep new relationship rules
 (status thresholds, warmth, promise detection, path finding) in
-`src/lib/logic/` with a test rather than inline in a component.
+`src/lib/logic/` with a test rather than inline in a component. Build
+contact fixtures with `makeContact()` from `src/lib/test-utils.ts` so a new
+field does not break every test file.

@@ -26,11 +26,11 @@ npm run build # production build into dist/
 
 | Tab | What it holds |
 | --- | --- |
-| **Globe** | The home screen: a rotating 3D globe (or flat map) of everyone you know, by city and hometown, plus the countries you have people in. |
+| **Globe** | The home screen: a slowly rotating globe (or flat map) drawn straight onto the page, showing everyone you know by city and hometown. Switch between individual **pins** and a **heatmap** of where your network is concentrated. |
 | **Today** | Reminders due, birthdays, who to reach out to this week with a suggested opener, conversations awaiting a reply, upcoming meetups, and one rotating "have you seen X lately?" question. |
 | **People** | The full list with status dots and warmth scores, semantic-ish search ("fintech Berlin"), circle/status filters, and the quick-capture flow. |
 | **Network** | Pipeline (met → follow up → in discussion → opportunity → established), force-directed network graph with warm-intro paths, intro suggestions, network gaps, and event mode (target list before, triage after). |
-| **Review** | Monthly stats without guilt, new-people and interaction charts, relationship health, follow-up success rate, message templates, and settings (profile, privacy, sync, export/import). |
+| **Review** | Monthly stats without guilt, network-growth curve, new-people and interaction charts, a 52-week activity strip, relationship health and follow-up rings, circle and interaction splits, profile completeness with duplicate detection, message templates, and settings. |
 
 ## How the data works
 
@@ -41,8 +41,14 @@ npm run build # production build into dist/
 - **Soft delete only** — rows are flagged `deleted`, never removed, so a
   delete on one device propagates instead of resurrecting.
 - **Strict private mode** disables sync entirely; data never leaves the device.
-- **Your data is portable**: JSON backup (import merges by `updated_at`) and a
-  contacts CSV, both in Settings.
+- **Your data is portable**: a full **Excel workbook** (one sheet per
+  category: people, work and education, places, how you met, personal
+  details, interactions, reminders, gifts, value exchanged, opportunities,
+  connections, reciprocity, plus a summary), a JSON backup that merges by
+  `updated_at` on restore, and a contacts CSV. Phone contacts can be
+  imported from a `.vcf` file without ever overwriting what you wrote.
+- **Reminders**: opt-in system notifications when someone slips past their
+  rhythm, with a grace period and a quiet window you set in Settings.
 
 ## Layout
 
@@ -60,11 +66,23 @@ src/
 supabase/         SQL migration + setup instructions
 ```
 
+Design: one neutral scale, one accent, three status hues, defined as CSS
+variables in `src/index.css` and exposed as Tailwind tokens (`bg-surface`,
+`text-muted`, `border-line`…). Line icons only — no emoji anywhere in the UI.
+
 The interesting logic is deliberately separate from React and unit-tested:
 `logic/status.ts` (active / drifting / lost touch), `logic/warmth.ts`,
 `logic/promises.ts` (turns "I need to send him…" in a note into a reminder),
 `logic/suggestions.ts`, `logic/intros.ts`, `logic/graphpath.ts` (warm intros),
-`logic/search.ts`, `logic/stats.ts`.
+`logic/search.ts`, `logic/stats.ts`, `logic/quality.ts` (missing fields and
+duplicates), plus `lib/xlsx.ts` (a dependency-free .xlsx writer) and
+`lib/vcard.ts`.
+
+**Capture order matters**: the first question is how you know them. Family
+members never get asked where you met, and the free-text note comes last,
+after everything structured is already down. Anyone can be marked as having
+passed away — their profile stays complete and editable, and the app simply
+stops nudging.
 
 ## When you want it on your phone
 

@@ -1,28 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import { Card, GhostButton, PrimaryButton, Section, inputCls } from '../../components/ui';
+import { Card, Field, GhostButton, PrimaryButton, Section, inputCls } from '../../components/ui';
 import { TagInput } from '../../components/TagInput';
 import { getProfile, setProfile, getStrictLocal, setStrictLocal, type MyProfile } from '../../lib/settings';
 import { getSupabase, getSyncConfig, setSyncConfig } from '../../lib/supabase';
 import { startSync } from '../../lib/sync/start';
 import { exportBackup, exportContactsCsv, downloadBackup, importBackup } from '../../lib/backup';
+import { buildFullWorkbook, downloadBlob } from '../../lib/export/workbook';
+import { importVcards } from '../../lib/vcard';
 import { useSyncStatus } from '../../lib/hooks';
 import { db } from '../../lib/db';
 import { seedDemoData } from '../../lib/demo';
+import {
+  DEFAULT_NOTIFY,
+  checkAndNotify,
+  getNotifySettings,
+  notificationPermission,
+  requestNotificationPermission,
+  setNotifySettings,
+  type NotifySettings,
+} from '../../lib/notify';
 
 export function SettingsPanel() {
   const [profile, setProfileState] = useState<MyProfile>({ name: '', city: '', interests: [] });
   const [strict, setStrict] = useState(false);
+  const [notify, setNotify] = useState<NotifySettings>(DEFAULT_NOTIFY);
+  const [permission, setPermission] = useState(notificationPermission());
   const [url, setUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const sync = useSyncStatus();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const backupRef = useRef<HTMLInputElement>(null);
+  const vcardRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void getProfile().then(setProfileState);
     void getStrictLocal().then(setStrict);
+    void getNotifySettings().then(setNotify);
     const config = getSyncConfig();
     if (config) {
       setUrl(config.url);
@@ -38,7 +53,25 @@ export function SettingsPanel() {
     await setProfile(next);
   };
 
-  const connect = async () => {
+  const saveNotify = async (next: NotifySettings) => {
+    setNotify(next);
+    await setNotifySettings(next);
+  };
+
+  const enableNotifications = async () => {
+    const result = await requestNotificationPermission();
+    setPermission(result);
+    if (result === 'granted') {
+      await saveNotify({ ...notify, enabled: true });
+      setStatus('Reminders on. Racine will nudge you at most once a day.');
+    } else if (result === 'unsupported') {
+      setStatus('This browser cannot show notifications. Install the app to your home screen first.');
+    } else {
+      setStatus('Permission denied — you can re-enable it in your browser settings.');
+    }
+  };
+
+  const connect = () => {
     setSyncConfig({ url: url.trim(), anonKey: anonKey.trim() });
     startSync();
     setStatus('Sync configured. Now sign in with your email below.');
@@ -56,31 +89,100 @@ export function SettingsPanel() {
 
   return (
     <div>
-      <Section title="Your profile (used for common ground)">
-        <Card>
+      <Section title="Your profile">
+        <Card className="space-y-3">
           <input
-            className={`${inputCls} mb-2`}
+            className={inputCls}
             placeholder="Your name"
             value={profile.name}
             onChange={(e) => void saveProfile({ ...profile, name: e.target.value })}
           />
           <input
-            className={`${inputCls} mb-2`}
+            className={inputCls}
             placeholder="Your city"
             value={profile.city}
             onChange={(e) => void saveProfile({ ...profile, city: e.target.value })}
           />
-          <div className="text-xs text-gray-500">Your interests</div>
-          <TagInput
-            value={profile.interests}
-            onChange={(v) => void saveProfile({ ...profile, interests: v })}
-          />
+          <Field label="Your interests" hint="Used to surface what you have in common with people.">
+            <TagInput
+              value={profile.interests}
+              onChange={(v) => void saveProfile({ ...profile, interests: v })}
+            />
+          </Field>
+        </Card>
+      </Section>
+
+      <Section title="Reminders">
+        <Card className="space-y-3">
+          <p className="text-xs leading-relaxed text-muted">
+            Get a notification when people slip past their rhythm. Each person's own cadence still
+            applies — this is the extra grace on top of it before Racine says anything.
+          </p>
+          <div className="flex items-center gap-2">
+            {permission === 'granted' && notify.enabled ? (
+              <GhostButton onClick={() => void saveNotify({ ...notify, enabled: false })}>
+                Turn off
+              </GhostButton>
+            ) : (
+              <PrimaryButton onClick={() => void enableNotifications()}>
+                Enable reminders
+              </PrimaryButton>
+            )}
+            {permission === 'granted' && notify.enabled && (
+              <GhostButton
+                onClick={async () => {
+                  const fired = await checkAndNotify();
+                  setStatus(
+                    fired
+                      ? 'Sent a reminder.'
+                      : 'Nothing overdue right now (or already reminded today).',
+                  );
+                }}
+              >
+                Test now
+              </GhostButton>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Grace period (days)">
+              <input
+                type="number"
+                min={0}
+                className={inputCls}
+                value={notify.graceDays}
+                onChange={(e) =>
+                  void saveNotify({ ...notify, graceDays: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </Field>
+            <Field label="At most once every (days)">
+              <input
+                type="number"
+                min={1}
+                className={inputCls}
+                value={notify.quietDays}
+                onChange={(e) =>
+                  void saveNotify({ ...notify, quietDays: Math.max(1, Number(e.target.value) || 1) })
+                }
+              />
+            </Field>
+          </div>
+          <p className="text-2xs text-muted">
+            Status:{' '}
+            {permission === 'unsupported'
+              ? 'not supported in this browser'
+              : permission !== 'granted'
+                ? 'permission not granted'
+                : notify.enabled
+                  ? 'on'
+                  : 'off'}
+          </p>
         </Card>
       </Section>
 
       <Section title="Privacy">
         <Card>
-          <label className="flex items-start gap-2 text-sm">
+          <label className="flex items-start gap-2.5 text-sm">
             <input
               type="checkbox"
               checked={strict}
@@ -89,11 +191,11 @@ export function SettingsPanel() {
                 await setStrictLocal(e.target.checked);
                 if (e.target.checked) setSyncConfig(null);
               }}
-              className="mt-0.5 h-4 w-4 accent-indigo-600"
+              className="mt-0.5 h-4 w-4 accent-black dark:accent-white"
             />
             <span>
-              <b>Strict private mode</b>
-              <span className="block text-xs text-gray-500">
+              Strict private mode
+              <span className="mt-0.5 block text-2xs leading-relaxed text-muted">
                 Everything stays on this device. Cloud sync is disabled and any existing
                 configuration is cleared.
               </span>
@@ -103,26 +205,26 @@ export function SettingsPanel() {
       </Section>
 
       {!strict && (
-        <Section title="Cloud sync (optional)">
-          <Card>
-            <p className="mb-2 text-xs text-gray-500">
+        <Section title="Cloud sync">
+          <Card className="space-y-3">
+            <p className="text-xs leading-relaxed text-muted">
               Racine works fully offline. Add a Supabase project to reach your data from your phone
-              and laptop. Everything you create before connecting syncs up as soon as you sign in.
+              and laptop — everything created before connecting uploads as soon as you sign in.
             </p>
             <input
-              className={`${inputCls} mb-2`}
-              placeholder="Supabase project URL (https://xxxx.supabase.co)"
+              className={inputCls}
+              placeholder="Supabase project URL"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
             <input
-              className={`${inputCls} mb-2`}
+              className={inputCls}
               placeholder="Anon public key"
               value={anonKey}
               onChange={(e) => setAnonKey(e.target.value)}
             />
             <div className="flex gap-2">
-              <PrimaryButton onClick={() => void connect()} disabled={!url.trim() || !anonKey.trim()}>
+              <PrimaryButton onClick={connect} disabled={!url.trim() || !anonKey.trim()}>
                 Save config
               </PrimaryButton>
               {getSyncConfig() && (
@@ -140,9 +242,9 @@ export function SettingsPanel() {
             </div>
 
             {getSyncConfig() && (
-              <div className="mt-3 border-t border-gray-200 pt-3 dark:border-gray-800">
+              <div className="space-y-3 border-t border-line pt-3">
                 <input
-                  className={`${inputCls} mb-2`}
+                  className={inputCls}
                   placeholder="your@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -166,58 +268,97 @@ export function SettingsPanel() {
               </div>
             )}
 
-            <div className="mt-2 text-xs text-gray-500">
-              Status: {sync.configured ? (signedIn ? 'connected' : 'configured, not signed in') : 'local only'}
+            <p className="text-2xs text-muted">
+              Status:{' '}
+              {sync.configured
+                ? signedIn
+                  ? 'connected'
+                  : 'configured, not signed in'
+                : 'local only'}
               {sync.pending > 0 && ` · ${sync.pending} change(s) queued`}
-            </div>
-            {status && <div className="mt-1 text-xs text-accent-600 dark:text-accent-400">{status}</div>}
+            </p>
           </Card>
         </Section>
       )}
 
-      <Section title="Your data">
-        <Card>
-          <div className="flex flex-wrap gap-2">
-            <PrimaryButton onClick={async () => downloadBackup(await exportBackup())}>
-              Export backup (JSON)
-            </PrimaryButton>
+      <Section title="Export">
+        <Card className="space-y-3">
+          <PrimaryButton
+            className="w-full"
+            onClick={async () => {
+              setStatus('Building spreadsheet…');
+              const blob = await buildFullWorkbook();
+              downloadBlob(blob, `racine-${new Date().toISOString().slice(0, 10)}.xlsx`);
+              setStatus('Spreadsheet downloaded.');
+            }}
+          >
+            Export everything to Excel
+          </PrimaryButton>
+          <p className="text-2xs leading-relaxed text-muted">
+            One workbook, one sheet per category: people, work and education, places, how you met,
+            personal details, interactions, reminders, gifts, value exchanged, opportunities,
+            connections and reciprocity — plus a summary.
+          </p>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+            <GhostButton onClick={async () => downloadBackup(await exportBackup())}>
+              Backup (JSON)
+            </GhostButton>
             <GhostButton
               onClick={async () => {
                 const csv = await exportContactsCsv();
-                const blob = new Blob([csv], { type: 'text/csv' });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = 'racine-contacts.csv';
-                a.click();
+                downloadBlob(new Blob([csv], { type: 'text/csv' }), 'racine-contacts.csv');
               }}
             >
-              Export CSV
+              Contacts (CSV)
             </GhostButton>
-            <GhostButton onClick={() => fileRef.current?.click()}>Import backup</GhostButton>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  const { imported } = await importBackup(await file.text());
-                  setStatus(`Imported ${imported} rows.`);
-                } catch (err) {
-                  setStatus(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
-                }
-              }}
-            />
           </div>
-          <p className="mt-2 text-xs text-gray-500">
-            Exports are yours to keep — structured JSON you can read, move, or feed into anything else.
-          </p>
         </Card>
       </Section>
 
-      <Section title="Try it out">
+      <Section title="Import">
+        <Card className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <GhostButton onClick={() => vcardRef.current?.click()}>Phone contacts (.vcf)</GhostButton>
+            <GhostButton onClick={() => backupRef.current?.click()}>Restore backup</GhostButton>
+          </div>
+          <p className="text-2xs leading-relaxed text-muted">
+            Importing contacts never overwrites what you have written: people whose name already
+            exists are skipped, and imported ones are tagged so you can find them.
+          </p>
+          <input
+            ref={vcardRef}
+            type="file"
+            accept=".vcf,text/vcard"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const { added, skipped } = await importVcards(await file.text());
+              setStatus(`Imported ${added} contact(s), skipped ${skipped} already known.`);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={backupRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              try {
+                const { imported } = await importBackup(await file.text());
+                setStatus(`Restored ${imported} rows.`);
+              } catch (err) {
+                setStatus(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+              }
+              e.target.value = '';
+            }}
+          />
+        </Card>
+      </Section>
+
+      <Section title="Maintenance">
         <Card>
           <div className="flex flex-wrap gap-2">
             <GhostButton
@@ -230,10 +371,14 @@ export function SettingsPanel() {
             </GhostButton>
             <GhostButton
               onClick={async () => {
-                if (!window.confirm('Erase ALL local data on this device?')) return;
+                if (!window.confirm('Erase all local data on this device?')) return;
                 await Promise.all([
-                  db.contact.clear(), db.interaction.clear(), db.reminder.clear(),
-                  db.opportunity.clear(), db.connection.clear(), db.value_log.clear(),
+                  db.contact.clear(),
+                  db.interaction.clear(),
+                  db.reminder.clear(),
+                  db.opportunity.clear(),
+                  db.connection.clear(),
+                  db.value_log.clear(),
                   db.outbox.clear(),
                 ]);
                 setStatus('Local data erased.');
@@ -244,6 +389,12 @@ export function SettingsPanel() {
           </div>
         </Card>
       </Section>
+
+      {status && (
+        <p className="px-0.5 pb-4 text-xs text-muted" role="status">
+          {status}
+        </p>
+      )}
     </div>
   );
 }

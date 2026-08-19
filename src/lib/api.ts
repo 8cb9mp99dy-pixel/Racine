@@ -26,11 +26,14 @@ export function blankContact(partial: Partial<ContactRow> = {}): ContactRow {
     photo: null,
     birthday: null,
     circle: 'acquaintances',
+    family_role: null,
     tags: [],
     interests: [],
+    occupation: null,
     job: null,
     company: null,
     education: null,
+    education_level: null,
     family_notes: null,
     city: null,
     country: null,
@@ -57,6 +60,8 @@ export function blankContact(partial: Partial<ContactRow> = {}): ContactRow {
     gift_notes: null,
     privacy: 'normal',
     to_meet_again: false,
+    deceased: false,
+    deceased_date: null,
     ...partial,
   };
 }

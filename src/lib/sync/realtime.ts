@@ -15,7 +15,7 @@ export function startRealtimeSync(): () => void {
     channel = channel.on(
       'postgres_changes',
       { event: '*', schema: 'public', table },
-      () => void pullAll(),
+      () => void pullAll().catch(() => {}),
     );
   }
   channel.subscribe();

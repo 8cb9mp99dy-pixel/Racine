@@ -14,6 +14,39 @@ export type Pipeline = 'met' | 'follow_up' | 'in_discussion' | 'opportunity' | '
 export type GoalType = 'see_again' | 'become_friends' | 'collaborate' | 'keep_in_touch';
 export type Privacy = 'normal' | 'private' | 'sensitive';
 
+/** What someone does with their days — not everyone has a job title. */
+export type Occupation =
+  | 'employed'
+  | 'self_employed'
+  | 'student'
+  | 'unemployed'
+  | 'retired'
+  | 'minor'
+  | 'other';
+
+/** Which kind of school, when the occupation is student or minor. */
+export type EducationLevel =
+  | 'primary'
+  | 'middle_school'
+  | 'high_school'
+  | 'university'
+  | 'vocational'
+  | 'other';
+
+/** How a family member is related to me. */
+export type FamilyRole =
+  | 'parent'
+  | 'sibling'
+  | 'child'
+  | 'grandparent'
+  | 'grandchild'
+  | 'partner'
+  | 'aunt_uncle'
+  | 'niece_nephew'
+  | 'cousin'
+  | 'in_law'
+  | 'other';
+
 export type ContactLink = { label: string; url: string };
 export type Gift = {
   direction: 'given' | 'received';
@@ -34,11 +67,14 @@ export type ContactRow = {
   photo: string | null; // small data-URL, resized on capture
   birthday: string | null; // YYYY-MM-DD, or 0000-MM-DD when year unknown
   circle: Circle;
+  family_role: FamilyRole | null; // only meaningful when circle = family
   tags: string[];
   interests: string[];
+  occupation: Occupation | null;
   job: string | null;
   company: string | null;
-  education: string | null;
+  education: string | null; // school/university name
+  education_level: EducationLevel | null;
   family_notes: string | null;
   city: string | null;
   country: string | null; // ISO 3166-1 alpha-2
@@ -65,6 +101,13 @@ export type ContactRow = {
   gift_notes: string | null; // sizes, allergies, ideas
   privacy: Privacy;
   to_meet_again: boolean; // "met briefly, worth meeting again"
+  /**
+   * Someone who has passed away. Their file stays complete and editable —
+   * only the nudging stops, and dates become remembrance rather than
+   * follow-up.
+   */
+  deceased: boolean;
+  deceased_date: string | null; // YYYY-MM-DD, optional
 };
 
 export type InteractionType =
@@ -74,6 +117,7 @@ export type InteractionType =
   | 'meetup'
   | 'event'
   | 'gift'
+  | 'milestone'
   | 'other';
 
 export type InteractionRow = {
@@ -156,6 +200,28 @@ export type ValueLogRow = {
 };
 
 export type MetaRow = { key: string; value: string };
+
+/**
+ * Rows created by an older version (or pulled from Supabase before a
+ * column existed) can be missing newer fields. Everything that reads a
+ * contact goes through this, so screens never have to guard for undefined.
+ */
+export function withContactDefaults(row: ContactRow): ContactRow {
+  return {
+    ...row,
+    family_role: row.family_role ?? null,
+    occupation: row.occupation ?? null,
+    education_level: row.education_level ?? null,
+    deceased: row.deceased ?? false,
+    deceased_date: row.deceased_date ?? null,
+    tags: row.tags ?? [],
+    interests: row.interests ?? [],
+    links: row.links ?? [],
+    gifts: row.gifts ?? [],
+    privacy: row.privacy ?? 'normal',
+    to_meet_again: row.to_meet_again ?? false,
+  };
+}
 
 class RacineDB extends Dexie {
   contact!: Table<ContactRow, string>;

@@ -13,11 +13,14 @@ const base: ContactRow = {
   photo: null,
   birthday: null,
   circle: 'friends',
+  family_role: null,
   tags: [],
   interests: [],
+  occupation: null,
   job: null,
   company: null,
   education: null,
+  education_level: null,
   family_notes: null,
   city: null,
   country: null,
@@ -44,6 +47,8 @@ const base: ContactRow = {
   gift_notes: null,
   privacy: 'normal',
   to_meet_again: false,
+  deceased: false,
+  deceased_date: null,
 };
 
 const now = new Date('2024-06-01T00:00:00.000Z');
@@ -85,5 +90,18 @@ describe('daysOverdue', () => {
   it('is positive only past the cadence', () => {
     expect(daysOverdue(base, daysBefore(50), now)).toBe(5);
     expect(daysOverdue(base, daysBefore(10), now)).toBeLessThan(0);
+  });
+});
+
+describe('someone who has passed away', () => {
+  const gone = { ...base, deceased: true, deceased_date: '2023-11-02' };
+
+  it('rests at "memory" instead of drifting or being lost', () => {
+    expect(contactStatus(gone, daysBefore(400), now)).toBe('memory');
+    expect(contactStatus(gone, daysBefore(1), now)).toBe('memory');
+  });
+
+  it('never counts as overdue, so no screen nudges about them', () => {
+    expect(daysOverdue(gone, daysBefore(400), now)).toBe(-Infinity);
   });
 });

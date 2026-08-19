@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRecognizer } from '../../lib/speech';
+import { Icon } from '../../components/Icon';
 
 /** Mic button that appends a live transcript to a text field (Web Speech API). */
 export function VoiceNoteButton(props: { onText: (text: string) => void }) {
@@ -26,19 +27,18 @@ export function VoiceNoteButton(props: { onText: (text: string) => void }) {
   };
 
   if (!supported) {
-    return <span className="text-[10px] text-gray-400">Voice input not supported here</span>;
+    return <span className="text-2xs text-muted">Voice input not supported here</span>;
   }
   return (
     <button
       type="button"
       onClick={toggle}
-      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-        recording
-          ? 'animate-pulse bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-          : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+      className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+        recording ? 'animate-pulse border-alert text-alert' : 'border-line text-muted'
       }`}
     >
-      {recording ? '■ Stop' : '🎤 Voice note'}
+      <Icon name="mic" size={14} />
+      {recording ? 'Stop' : 'Voice note'}
     </button>
   );
 }

@@ -62,15 +62,15 @@ export function Templates() {
 
   return (
     <Section title="Message templates">
-      <p className="mb-2 px-1 text-xs text-gray-500">
-        Placeholders: <code>{'{name}'}</code>, <code>{'{place}'}</code>, <code>{'{topic}'}</code>. Edit
-        freely — they're saved on this device.
+      <p className="mb-2.5 px-0.5 text-2xs leading-relaxed text-muted">
+        Placeholders: {'{name}'}, {'{place}'}, {'{topic}'}. Edit freely — they are saved on this
+        device.
       </p>
       <div className="space-y-2">
         {templates.map((t, i) => (
           <Card key={t.id}>
             <input
-              className={`${inputCls} mb-1.5 font-medium`}
+              className={`${inputCls} mb-2`}
               value={t.name}
               onChange={(e) => {
                 const next = [...templates];
@@ -87,7 +87,7 @@ export function Templates() {
                 void persist(next);
               }}
             />
-            <div className="mt-1.5 flex gap-2">
+            <div className="mt-2 flex gap-3">
               <button
                 type="button"
                 onClick={async () => {
@@ -95,14 +95,13 @@ export function Templates() {
                   setCopied(t.id);
                   setTimeout(() => setCopied(null), 1500);
                 }}
-                className="text-xs font-medium text-accent-600 dark:text-accent-400"
-              >
-                {copied === t.id ? 'Copied ✓' : 'Copy'}
+                className="text-2xs text-muted underline">
+                {copied === t.id ? 'Copied' : 'Copy'}
               </button>
               <button
                 type="button"
                 onClick={() => void persist(templates.filter((x) => x.id !== t.id))}
-                className="text-xs text-gray-400"
+                className="text-2xs text-muted"
               >
                 Delete
               </button>

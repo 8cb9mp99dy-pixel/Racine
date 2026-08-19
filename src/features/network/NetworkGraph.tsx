@@ -13,12 +13,21 @@ import type { ConnectionRow, ContactRow } from '../../lib/db';
 type Node = SimulationNodeDatum & { id: string; label: string; group: string; me?: boolean };
 type Link = SimulationLinkDatum<Node>;
 
-const GROUP_COLORS: Record<string, string> = {
-  family: '#f43f5e',
-  friends: '#f59e0b',
-  work: '#6366f1',
-  acquaintances: '#14b8a6',
-  me: '#111827',
+// Neutral by default; the circle only shifts the tone, never the hue.
+const LIGHT_GROUPS: Record<string, string> = {
+  family: '#1a1a1a',
+  friends: '#5c5c58',
+  work: '#8a8a86',
+  acquaintances: '#b6b6b1',
+  me: '#000000',
+};
+
+const DARK_GROUPS: Record<string, string> = {
+  family: '#eeeeec',
+  friends: '#c2c2be',
+  work: '#96968f',
+  acquaintances: '#6d6d68',
+  me: '#ffffff',
 };
 
 /**
@@ -59,7 +68,7 @@ export function NetworkGraph(props: {
     const el = canvasRef.current?.parentElement;
     if (!el) return;
     const observer = new ResizeObserver(() =>
-      setSize({ w: el.clientWidth, h: Math.max(320, Math.min(el.clientWidth, 420)) }),
+      setSize({ w: el.clientWidth, h: Math.max(300, Math.min(el.clientWidth, 400)) }),
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -90,7 +99,7 @@ export function NetworkGraph(props: {
     const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     ctx.clearRect(0, 0, size.w, size.h);
 
-    ctx.strokeStyle = dark ? '#374151' : '#d1d5db';
+    const groups = dark ? DARK_GROUPS : LIGHT_GROUPS;
     ctx.lineWidth = 1;
     for (const link of links) {
       const s = link.source as Node;
@@ -98,8 +107,10 @@ export function NetworkGraph(props: {
       if (s.x == null || t.x == null) continue;
       const highlighted =
         props.highlight.includes(s.id) && props.highlight.includes(t.id);
-      ctx.strokeStyle = highlighted ? '#f43f5e' : dark ? '#374151' : '#d1d5db';
-      ctx.lineWidth = highlighted ? 2.5 : 1;
+      ctx.strokeStyle = highlighted
+        ? dark ? '#db7a6f' : '#b8503f'
+        : dark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.11)';
+      ctx.lineWidth = highlighted ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(s.x!, s.y!);
       ctx.lineTo(t.x!, t.y!);
@@ -108,18 +119,18 @@ export function NetworkGraph(props: {
 
     for (const node of nodesRef.current) {
       if (node.x == null) continue;
-      const r = node.me ? 16 : 11;
+      const r = node.me ? 13 : 8;
       ctx.beginPath();
       ctx.arc(node.x, node.y!, r, 0, Math.PI * 2);
-      ctx.fillStyle = GROUP_COLORS[node.group] ?? '#6366f1';
+      ctx.fillStyle = groups[node.group] ?? groups.acquaintances;
       ctx.fill();
       if (props.highlight.includes(node.id)) {
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = dark ? '#db7a6f' : '#b8503f';
+        ctx.lineWidth = 2.5;
         ctx.stroke();
       }
-      ctx.fillStyle = dark ? '#e5e7eb' : '#111827';
-      ctx.font = '10px system-ui';
+      ctx.fillStyle = dark ? '#96968f' : '#8a8a86';
+      ctx.font = '10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(node.label.slice(0, 12), node.x, node.y! + r + 10);
     }
@@ -130,14 +141,13 @@ export function NetworkGraph(props: {
       <canvas
         ref={canvasRef}
         style={{ width: size.w, height: size.h, touchAction: 'manipulation' }}
-        className="rounded-2xl"
         onClick={(e) => {
           const rect = canvasRef.current!.getBoundingClientRect();
           const x = e.clientX - rect.left;
           const y = e.clientY - rect.top;
           for (const node of nodesRef.current) {
             if (node.x == null || node.me) continue;
-            if (Math.hypot(node.x - x, node.y! - y) < 16) {
+            if (Math.hypot(node.x - x, node.y! - y) < 18) {
               props.onSelect(node.id);
               return;
             }

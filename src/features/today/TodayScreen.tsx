@@ -7,6 +7,7 @@ import { daysUntilBirthday, formatDate, timeAgo, todayYmd } from '../../lib/date
 import { completeReminder, saveInteraction } from '../../lib/api';
 import { useNav } from '../../lib/nav';
 import { SyncBadge } from '../review/SyncBadge';
+import type { ContactRow } from '../../lib/db';
 
 export function TodayScreen() {
   const contacts = useContacts();
@@ -16,9 +17,11 @@ export function TodayScreen() {
   const { openContact, push } = useNav();
   const today = todayYmd();
 
+  const living = useMemo(() => contacts.filter((c) => !c.deceased), [contacts]);
+
   const overdue = useMemo(
     () =>
-      contacts
+      living
         .map((c) => ({
           contact: c,
           days: daysOverdue(c, lastMap.get(c.id)?.date ?? null),
@@ -26,27 +29,66 @@ export function TodayScreen() {
         }))
         .filter((x) => x.days > 0)
         .sort((a, b) => b.days - a.days),
-    [contacts, lastMap],
+    [living, lastMap],
   );
 
   const birthdays = useMemo(
     () =>
       contacts
         .map((c) => ({ contact: c, days: c.birthday ? daysUntilBirthday(c.birthday) : null }))
-        .filter((x): x is { contact: (typeof contacts)[number]; days: number } => x.days != null && x.days <= 7)
+        .filter((x): x is { contact: ContactRow; days: number } => x.days != null && x.days <= 7)
         .sort((a, b) => a.days - b.days),
     [contacts],
   );
 
-  const dueReminders = reminders.filter((r) => !r.done && r.due_date <= today);
+  // Anniversaries of the day you met — a gentle memory trigger.
+  const metAnniversaries = useMemo(
+    () =>
+      living
+        .map((c) => ({ contact: c, days: c.met_date ? daysUntilBirthday(c.met_date) : null }))
+        .filter((x): x is { contact: ContactRow; days: number } => x.days === 0)
+        .filter((x) => {
+          const year = Number(x.contact.met_date!.slice(0, 4));
+          return year > 1900 && new Date().getFullYear() > year;
+        }),
+    [living],
+  );
+
+  const remembrances = useMemo(
+    () =>
+      contacts
+        .filter((c) => c.deceased)
+        .map((c) => ({
+          contact: c,
+          days: c.deceased_date
+            ? daysUntilBirthday(c.deceased_date)
+            : c.birthday
+              ? daysUntilBirthday(c.birthday)
+              : null,
+          kind: c.deceased_date ? ('anniversary' as const) : ('birthday' as const),
+        }))
+        .filter((x): x is { contact: ContactRow; days: number; kind: 'anniversary' | 'birthday' } =>
+          x.days === 0,
+        ),
+    [contacts],
+  );
+
+  // Reminders attached to someone who has died stay on their profile, where
+  // they can be read or removed — but they never resurface as a task here.
+  const dueReminders = reminders.filter(
+    (r) =>
+      !r.done &&
+      r.due_date <= today &&
+      !contacts.find((c) => c.id === r.contact_id)?.deceased,
+  );
 
   const awaitingReply = useMemo(
     () =>
       interactions
         .filter((i) => i.needs_reply && !i.planned)
-        .map((i) => ({ interaction: i, contact: contacts.find((c) => c.id === i.contact_id) }))
+        .map((i) => ({ interaction: i, contact: living.find((c) => c.id === i.contact_id) }))
         .filter((x) => x.contact),
-    [interactions, contacts],
+    [interactions, living],
   );
 
   const upcoming = useMemo(
@@ -60,56 +102,70 @@ export function TodayScreen() {
     [interactions, contacts],
   );
 
-  // Rotating active question: a stable daily pick among contacts not seen recently.
+  // Rotating active question: a stable daily pick among people not seen recently.
   const questionContact = useMemo(() => {
-    const candidates = contacts.filter((c) => daysSinceTouch(c, lastMap.get(c.id)?.date ?? null) > 30);
+    const candidates = living.filter(
+      (c) => daysSinceTouch(c, lastMap.get(c.id)?.date ?? null) > 30,
+    );
     if (candidates.length === 0) return null;
     let hash = 0;
     for (const ch of today) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
     return candidates[Math.abs(hash) % candidates.length];
-  }, [contacts, lastMap, today]);
+  }, [living, lastMap, today]);
 
   const contactById = (id: string | null) => contacts.find((c) => c.id === id);
+  const nothingToDo =
+    dueReminders.length === 0 &&
+    birthdays.length === 0 &&
+    overdue.length === 0 &&
+    awaitingReply.length === 0 &&
+    upcoming.length === 0;
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between px-1">
+      <header className="mb-5 flex items-start justify-between px-0.5">
         <div>
-          <h1 className="text-2xl font-bold">Today</h1>
-          <p className="text-sm text-gray-500">{formatDate(new Date().toISOString())}</p>
+          <h1 className="text-xl font-semibold tracking-tight">Today</h1>
+          <p className="text-xs text-muted">{formatDate(new Date().toISOString())}</p>
         </div>
         <SyncBadge />
       </header>
 
       {contacts.length === 0 && (
         <EmptyState
-          icon="🌱"
-          title="Welcome to Racine"
-          hint="Add your first person from the People tab — Racine will start suggesting who to reach out to."
+          title="Nothing here yet"
+          hint="Add someone from the People tab — Racine will start suggesting who to reach out to."
         />
       )}
 
+      {contacts.length > 0 && nothingToDo && (
+        <EmptyState title="You are all caught up" hint="Nothing needs your attention today." />
+      )}
+
       {dueReminders.length > 0 && (
-        <Section title="Reminders due">
-          <div className="space-y-2">
+        <Section title="Due">
+          <div className="space-y-1.5">
             {dueReminders.map((r) => {
               const contact = contactById(r.contact_id);
               return (
                 <Card key={r.id}>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{r.title}</div>
-                      <div className="text-xs text-gray-500">
-                        {r.kind === 'promise' ? 'Promise · ' : r.kind === 'ritual' ? 'Ritual · ' : ''}
-                        {contact ? contactDisplayName(contact) + ' · ' : ''}
-                        due {formatDate(r.due_date)}
+                      <div className="text-sm">{r.title}</div>
+                      <div className="mt-0.5 text-2xs text-muted">
+                        {r.kind === 'promise'
+                          ? 'Promise'
+                          : r.kind === 'ritual'
+                            ? 'Ritual'
+                            : 'Reminder'}
+                        {contact ? ` · ${contactDisplayName(contact)}` : ''} · {formatDate(r.due_date)}
                       </div>
                     </div>
                     {contact && (
                       <button
                         type="button"
                         onClick={() => openContact(contact.id)}
-                        className="text-xs font-medium text-accent-600 dark:text-accent-400"
+                        className="text-2xs text-muted"
                       >
                         Open
                       </button>
@@ -117,9 +173,9 @@ export function TodayScreen() {
                     <button
                       type="button"
                       onClick={() => void completeReminder(r)}
-                      className="rounded-lg bg-emerald-100 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                      className="rounded-md border border-line px-2.5 py-1 text-2xs"
                     >
-                      Done ✓
+                      Done
                     </button>
                   </div>
                 </Card>
@@ -129,17 +185,63 @@ export function TodayScreen() {
         </Section>
       )}
 
-      {birthdays.length > 0 && (
-        <Section title="Birthdays">
-          <div className="space-y-2">
-            {birthdays.map(({ contact, days }) => (
+      {remembrances.length > 0 && (
+        <Section title="Remembering">
+          <div className="space-y-1.5">
+            {remembrances.map(({ contact, kind }) => (
               <Card key={contact.id} onClick={() => openContact(contact.id)}>
                 <div className="flex items-center gap-3">
                   <Avatar contact={contact} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">🎂 {contactDisplayName(contact)}</div>
-                    <div className="text-xs text-gray-500">
-                      {days === 0 ? 'Today!' : days === 1 ? 'Tomorrow' : `In ${days} days`}
+                    <div className="truncate text-sm">{contactDisplayName(contact)}</div>
+                    <div className="text-2xs text-muted">
+                      {kind === 'anniversary'
+                        ? 'Anniversary of their passing'
+                        : 'Their birthday — a day to remember them'}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {birthdays.filter((b) => !b.contact.deceased).length > 0 && (
+        <Section title="Birthdays">
+          <div className="space-y-1.5">
+            {birthdays
+              .filter((b) => !b.contact.deceased)
+              .map(({ contact, days }) => (
+                <Card key={contact.id} onClick={() => openContact(contact.id)}>
+                  <div className="flex items-center gap-3">
+                    <Avatar contact={contact} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm">{contactDisplayName(contact)}</div>
+                      <div className="text-2xs text-muted">
+                        {days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`}
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+          </div>
+        </Section>
+      )}
+
+      {metAnniversaries.length > 0 && (
+        <Section title="You met on this day">
+          <div className="space-y-1.5">
+            {metAnniversaries.map(({ contact }) => (
+              <Card key={contact.id} onClick={() => openContact(contact.id)}>
+                <div className="flex items-center gap-3">
+                  <Avatar contact={contact} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">{contactDisplayName(contact)}</div>
+                    <div className="text-2xs text-muted">
+                      {new Date().getFullYear() - Number(contact.met_date!.slice(0, 4))} years since
+                      you met
+                      {contact.met_place ? ` at ${contact.met_place}` : ''}
                     </div>
                   </div>
                 </div>
@@ -150,8 +252,8 @@ export function TodayScreen() {
       )}
 
       {overdue.length > 0 && (
-        <Section title="Reach out this week">
-          <div className="space-y-2">
+        <Section title="Reach out">
+          <div className="space-y-1.5">
             {overdue.slice(0, 8).map(({ contact, days, status }) => {
               const suggestion = followUpSuggestions(contact, lastMap.get(contact.id) ?? null)[0];
               return (
@@ -159,16 +261,16 @@ export function TodayScreen() {
                   <div className="flex items-start gap-3">
                     <Avatar contact={contact} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-sm font-medium">
+                      <div className="flex items-center gap-1.5">
                         <StatusDot status={status} />
-                        <span className="truncate">{contactDisplayName(contact)}</span>
+                        <span className="truncate text-sm">{contactDisplayName(contact)}</span>
                       </div>
-                      <div className="text-xs text-gray-500">
+                      <div className="text-2xs text-muted">
                         {days} days past your usual rhythm
                       </div>
                       {suggestion && (
-                        <div className="mt-1 rounded-lg bg-gray-50 p-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                          💡 {suggestion.reason}
+                        <div className="mt-1.5 rounded-md bg-soft px-2 py-1.5 text-2xs leading-relaxed text-muted">
+                          {suggestion.reason}
                         </div>
                       )}
                     </div>
@@ -178,7 +280,7 @@ export function TodayScreen() {
                         e.stopPropagation();
                         push({ kind: 'log', contactId: contact.id });
                       }}
-                      className="rounded-lg bg-accent-50 px-2.5 py-1.5 text-xs font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-300"
+                      className="rounded-md border border-line px-2.5 py-1 text-2xs"
                     >
                       Log
                     </button>
@@ -192,15 +294,15 @@ export function TodayScreen() {
 
       {awaitingReply.length > 0 && (
         <Section title="Awaiting their reply">
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {awaitingReply.map(({ interaction, contact }) => (
               <Card key={interaction.id} onClick={() => openContact(contact!.id)}>
                 <div className="flex items-center gap-3">
                   <Avatar contact={contact!} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{contactDisplayName(contact!)}</div>
-                    <div className="text-xs text-gray-500">
-                      No reply since {timeAgo(interaction.date)} — nudge politely or let it go.
+                    <div className="truncate text-sm">{contactDisplayName(contact!)}</div>
+                    <div className="text-2xs text-muted">
+                      No reply since {timeAgo(interaction.date)}
                     </div>
                   </div>
                   <button
@@ -209,7 +311,7 @@ export function TodayScreen() {
                       e.stopPropagation();
                       void saveInteraction({ ...interaction, needs_reply: false }, false);
                     }}
-                    className="text-xs font-medium text-gray-400"
+                    className="text-2xs text-muted"
                   >
                     Close
                   </button>
@@ -222,21 +324,19 @@ export function TodayScreen() {
 
       {upcoming.length > 0 && (
         <Section title="Coming up">
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {upcoming.map(({ interaction, contact }) => (
               <Card key={interaction.id} onClick={() => push({ kind: 'prepare', id: contact!.id })}>
                 <div className="flex items-center gap-3">
                   <Avatar contact={contact!} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">
-                      {interaction.type === 'coffee' ? '☕️' : '📅'} {contactDisplayName(contact!)}
-                    </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="truncate text-sm">{contactDisplayName(contact!)}</div>
+                    <div className="text-2xs text-muted">
                       {formatDate(interaction.date)}
                       {interaction.summary ? ` · ${interaction.summary}` : ''}
                     </div>
                   </div>
-                  <span className="text-xs font-medium text-accent-600 dark:text-accent-400">Prepare →</span>
+                  <span className="text-2xs text-muted">Prepare</span>
                 </div>
               </Card>
             ))}
@@ -248,21 +348,20 @@ export function TodayScreen() {
         <Section title="Quick question">
           <Card>
             <div className="text-sm">
-              Have you seen <span className="font-semibold">{contactDisplayName(questionContact)}</span>{' '}
-              recently? Anything new to note?
+              Have you seen {contactDisplayName(questionContact)} recently? Anything new to note?
             </div>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-3 flex gap-2">
               <button
                 type="button"
                 onClick={() => push({ kind: 'log', contactId: questionContact.id })}
-                className="rounded-lg bg-accent-50 px-3 py-1.5 text-xs font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-300"
+                className="rounded-md bg-ink px-3 py-1.5 text-2xs font-medium text-page"
               >
-                Yes, log it
+                Log it
               </button>
               <button
                 type="button"
                 onClick={() => openContact(questionContact.id)}
-                className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                className="rounded-md border border-line px-3 py-1.5 text-2xs"
               >
                 Open profile
               </button>

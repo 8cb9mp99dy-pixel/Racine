@@ -1,4 +1,5 @@
 import type { ContactRow, InteractionRow } from '../db';
+import { EDUCATION_LEVELS, FAMILY_ROLES, OCCUPATIONS, labelOf } from '../labels';
 
 // Personal semantic-ish search: "who knows fintech in Berlin", "who told me
 // about a product role" — implemented as weighted keyword matching across
@@ -26,6 +27,16 @@ function contactHaystacks(c: ContactRow): Haystack[] {
     { weight: 4, text: c.tags.join(' ') },
     { weight: 4, text: c.interests.join(' ') },
     { weight: 4, text: [c.job, c.company, c.education].filter(Boolean).join(' ') },
+    {
+      weight: 3,
+      text: [
+        labelOf(OCCUPATIONS, c.occupation),
+        labelOf(EDUCATION_LEVELS, c.education_level),
+        labelOf(FAMILY_ROLES, c.family_role),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    },
     { weight: 3, text: [c.city, c.origin_city, c.met_place, c.met_context].filter(Boolean).join(' ') },
     { weight: 2, text: [c.notes, c.last_topic, c.goal, c.family_notes, c.gift_notes].filter(Boolean).join(' ') },
     { weight: 1, text: [c.introduced_by].filter(Boolean).join(' ') },

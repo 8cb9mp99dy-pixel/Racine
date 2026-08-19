@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   blankConnection,
   blankOpportunity,
@@ -14,19 +13,50 @@ import {
   softDelete,
   updateContact,
 } from '../../lib/api';
-import { db, type ContactRow, type Gift, type OpportunityRow } from '../../lib/db';
+import type { ContactRow, Gift, OpportunityRow } from '../../lib/db';
 import { addDays, ageFromBirthday, daysAgo, formatDate, timeAgo, todayYmd } from '../../lib/dates';
-import { useConnections, useContacts, useInteractionsFor, useProfile, useReminders, useValueLogs, useOpportunities } from '../../lib/hooks';
+import {
+  useConnections,
+  useContact,
+  useContacts,
+  useInteractionsFor,
+  useOpportunities,
+  useProfile,
+  useReminders,
+  useValueLogs,
+} from '../../lib/hooks';
 import { contactStatus } from '../../lib/logic/status';
 import { activityIdeas, followUpSuggestions, reconnectPretexts } from '../../lib/logic/suggestions';
 import { computeReciprocity, warmthScore } from '../../lib/logic/warmth';
 import { countryName } from '../../lib/geo';
+import {
+  CIRCLES,
+  EDUCATION_LEVELS,
+  ENERGIES,
+  FAMILY_ROLES,
+  GOAL_TYPES,
+  INTERACTION_TYPES,
+  LINK_TYPES,
+  OCCUPATIONS,
+  PIPELINES,
+  labelOf,
+} from '../../lib/labels';
 import { useNav } from '../../lib/nav';
-import { Avatar, Card, Chip, Section, Sheet, STATUS_LABELS, StatusDot, contactDisplayName, inputCls } from '../../components/ui';
+import {
+  Avatar,
+  Card,
+  Chip,
+  STATUS_LABELS,
+  Section,
+  Sheet,
+  StatusDot,
+  contactDisplayName,
+  inputCls,
+} from '../../components/ui';
 
 export function ContactDetail(props: { id: string }) {
   const { pop, push } = useNav();
-  const contact = useLiveQuery(async () => db.contact.get(props.id), [props.id]);
+  const contact = useContact(props.id);
   const interactions = useInteractionsFor(props.id);
   const reminders = useReminders().filter((r) => r.contact_id === props.id && !r.done);
   const connections = useConnections().filter(
@@ -58,15 +88,39 @@ export function ContactDetail(props: { id: string }) {
   const staleDays = daysAgo(contact.updated_at);
 
   const details: [string, string][] = [];
+  if (contact.circle === 'family' && contact.family_role) {
+    details.push(['Relative', labelOf(FAMILY_ROLES, contact.family_role)]);
+  }
+  if (contact.occupation) details.push(['Occupation', labelOf(OCCUPATIONS, contact.occupation)]);
+  if (contact.education || contact.education_level) {
+    details.push(
+      ['Education', [labelOf(EDUCATION_LEVELS, contact.education_level), contact.education].filter(Boolean).join(' · ')],
+    );
+  }
   if (contact.birthday) {
     const age = ageFromBirthday(contact.birthday);
-    details.push(['Birthday', `${formatDate(contact.birthday)}${age != null ? ` (${age})` : ''}`]);
+    details.push([
+      'Birthday',
+      `${formatDate(contact.birthday)}${age != null && !contact.deceased ? ` (${age})` : ''}`,
+    ]);
   }
-  if (contact.city) details.push(['Lives in', `${contact.city}${contact.country ? `, ${countryName(contact.country)}` : ''}`]);
-  if (contact.origin_city) details.push(['From', `${contact.origin_city}${contact.origin_country ? `, ${countryName(contact.origin_country)}` : ''}`]);
-  if (contact.education) details.push(['Education', contact.education]);
+  if (contact.deceased && contact.deceased_date) {
+    details.push(['Passed away', formatDate(contact.deceased_date)]);
+  }
+  if (contact.city) {
+    details.push([
+      'Lives in',
+      `${contact.city}${contact.country ? `, ${countryName(contact.country)}` : ''}`,
+    ]);
+  }
+  if (contact.origin_city) {
+    details.push([
+      'From',
+      `${contact.origin_city}${contact.origin_country ? `, ${countryName(contact.origin_country)}` : ''}`,
+    ]);
+  }
   if (contact.family_notes) details.push(['Family', contact.family_notes]);
-  if (contact.met_place || contact.met_context || contact.met_date) {
+  if (contact.circle !== 'family' && (contact.met_place || contact.met_context || contact.met_date)) {
     details.push([
       'Met',
       [contact.met_place, contact.met_context, contact.met_date ? formatDate(contact.met_date) : null]
@@ -75,8 +129,12 @@ export function ContactDetail(props: { id: string }) {
     ]);
   }
   if (contact.introduced_by) details.push(['Introduced by', contact.introduced_by]);
+  if (contact.link_type) details.push(['Link', labelOf(LINK_TYPES, contact.link_type)]);
   if (contact.goal || contact.goal_type) {
-    details.push(['Goal', [goalLabel(contact), contact.goal].filter(Boolean).join(' — ')]);
+    details.push([
+      'Goal',
+      [labelOf(GOAL_TYPES, contact.goal_type), contact.goal].filter(Boolean).join(' — '),
+    ]);
   }
   if (contact.gift_notes) details.push(['Gift notes', contact.gift_notes]);
 
@@ -95,132 +153,143 @@ export function ContactDetail(props: { id: string }) {
         <button
           type="button"
           onClick={() => push({ kind: 'edit-contact', id: contact.id })}
-          className="font-semibold text-accent-600 dark:text-accent-400"
+          className="font-medium"
         >
           Edit
         </button>
       }
     >
-      {/* Header */}
-      <div className="mb-4 flex items-center gap-4">
+      <div className="mb-6 flex items-center gap-4">
         <Avatar contact={contact} size="lg" />
         <div className="min-w-0 flex-1">
-          <div className="text-lg font-bold leading-tight">{contactDisplayName(contact)}</div>
-          {(contact.job || contact.company) && (
-            <div className="text-sm text-gray-600 dark:text-gray-300">
-              {[contact.job, contact.company].filter(Boolean).join(' @ ')}
+          <div className="text-lg font-semibold leading-tight">{contactDisplayName(contact)}</div>
+          {(contact.job || contact.company || contact.occupation) && (
+            <div className="mt-0.5 text-sm text-muted">
+              {[contact.job, contact.company].filter(Boolean).join(' · ') ||
+                labelOf(OCCUPATIONS, contact.occupation)}
             </div>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs text-muted">
             <StatusDot status={status} />
             <span>{STATUS_LABELS[status]}</span>
-            <span>· {warmth}° warmth</span>
-            {contact.privacy !== 'normal' && <span>· 🔒 {contact.privacy}</span>}
+            {!contact.deceased && <span>· {warmth} warmth</span>}
+            {contact.privacy !== 'normal' && <span>· {contact.privacy}</span>}
           </div>
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            <Chip label={circleLabel(contact)} />
-            {contact.energy && <Chip label={energyLabel(contact)} />}
-            {contact.pipeline && <Chip label={pipelineLabel(contact)} tone="accent" />}
+          <div className="mt-2 flex flex-wrap gap-1">
+            <Chip label={labelOf(CIRCLES, contact.circle)} />
+            {contact.energy && <Chip label={labelOf(ENERGIES, contact.energy)} />}
+            {contact.pipeline && <Chip label={labelOf(PIPELINES, contact.pipeline)} />}
           </div>
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="mb-4 grid grid-cols-3 gap-2">
+      {contact.deceased && (
+        <Card className="mb-6 border-l-2 border-l-muted">
+          <p className="text-xs leading-relaxed text-muted">
+            In memory{contact.deceased_date ? ` · ${formatDate(contact.deceased_date)}` : ''}. Their
+            profile stays here, untouched and editable. Racine will not suggest reaching out.
+          </p>
+        </Card>
+      )}
+
+      <div className="mb-7 grid grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => push({ kind: 'log', contactId: contact.id })}
-          className="rounded-xl bg-accent-600 py-2.5 text-sm font-semibold text-white"
+          className="rounded-lg bg-ink py-2.5 text-xs font-medium text-page"
         >
-          + Log
+          Log
         </button>
         <button
           type="button"
           onClick={() => push({ kind: 'prepare', id: contact.id })}
-          className="rounded-xl bg-gray-900 py-2.5 text-sm font-semibold text-white dark:bg-gray-100 dark:text-gray-900"
+          className="rounded-lg border border-line py-2.5 text-xs"
         >
           Prepare
         </button>
         <button
           type="button"
           onClick={() => setShowSuggestions((s) => !s)}
-          className="rounded-xl border border-gray-300 py-2.5 text-sm font-medium dark:border-gray-700"
+          className="rounded-lg border border-line py-2.5 text-xs"
+          disabled={contact.deceased}
         >
-          💡 Ideas
+          Ideas
         </button>
       </div>
 
-      {/* Stale-profile nudge */}
-      {staleDays > 180 && (
-        <Card className="mb-4 border-l-4 border-amber-400">
+      {staleDays > 180 && !contact.deceased && (
+        <Card className="mb-6 border-l-2 border-l-warn">
           <div className="text-sm">
-            This file hasn't changed in {Math.floor(staleDays / 30)} months — job, city, situation
-            still accurate?
+            This profile has not changed in {Math.floor(staleDays / 30)} months. Still accurate?
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-3 flex gap-2">
             <button
               type="button"
               onClick={() => void saveContact({ ...contact }, false)}
-              className="rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+              className="rounded-md border border-line px-3 py-1.5 text-2xs"
             >
-              Still accurate ✓
+              Still accurate
             </button>
             <button
               type="button"
               onClick={() => push({ kind: 'edit-contact', id: contact.id })}
-              className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium dark:bg-gray-800"
+              className="rounded-md border border-line px-3 py-1.5 text-2xs"
             >
-              Update it
+              Update
             </button>
           </div>
         </Card>
       )}
 
-      {/* Last exchange */}
       {last && (
-        <Card className="mb-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+        <Card className="mb-6">
+          <div className="text-2xs uppercase tracking-[0.1em] text-muted">
             Last exchange · {timeAgo(last.date)}
           </div>
-          <div className="mt-1 text-sm">{last.summary || last.notes || interactionLabel(last.type)}</div>
-          {(contact.last_topic || last.summary) && (
-            <div className="mt-1.5 text-xs text-accent-600 dark:text-accent-400">
-              → Next: ask how “{(last.summary || contact.last_topic)!.slice(0, 60)}” turned out
+          <div className="mt-1.5 text-sm">
+            {last.summary || last.notes || labelOf(INTERACTION_TYPES, last.type)}
+          </div>
+          {(contact.last_topic || last.summary) && !contact.deceased && (
+            <div className="mt-2 text-2xs text-muted">
+              Next: ask how “{(last.summary || contact.last_topic)!.slice(0, 60)}” turned out.
             </div>
           )}
         </Card>
       )}
 
-      {/* Suggestions */}
-      {showSuggestions && (
+      {showSuggestions && !contact.deceased && (
         <Section title="Reach-out ideas">
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {followUpSuggestions(contact, last).map((s, i) => (
               <Card key={i}>
-                <div className="text-xs text-gray-500">{s.reason}</div>
-                <div className="mt-1 text-sm">“{s.message}”</div>
+                <div className="text-2xs text-muted">{s.reason}</div>
+                <div className="mt-1.5 text-sm leading-relaxed">{s.message}</div>
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard?.writeText(s.message)}
-                  className="mt-1.5 text-xs font-medium text-accent-600 dark:text-accent-400"
+                  className="mt-2 text-2xs text-muted underline"
                 >
                   Copy
                 </button>
               </Card>
             ))}
             <Card>
-              <div className="text-xs font-semibold text-gray-500">Pretexts to reconnect</div>
-              <ul className="mt-1 list-inside list-disc text-sm text-gray-700 dark:text-gray-300">
+              <div className="text-2xs uppercase tracking-[0.1em] text-muted">Pretexts</div>
+              <ul className="mt-1.5 space-y-1 text-sm">
                 {reconnectPretexts(contact).map((p, i) => (
-                  <li key={i}>{p}</li>
+                  <li key={i} className="text-muted">
+                    {p}
+                  </li>
                 ))}
               </ul>
             </Card>
             <Card>
-              <div className="text-xs font-semibold text-gray-500">Activity ideas</div>
-              <ul className="mt-1 list-inside list-disc text-sm text-gray-700 dark:text-gray-300">
+              <div className="text-2xs uppercase tracking-[0.1em] text-muted">Activity ideas</div>
+              <ul className="mt-1.5 space-y-1 text-sm">
                 {activityIdeas(contact).map((a, i) => (
-                  <li key={i}>{a}</li>
+                  <li key={i} className="text-muted">
+                    {a}
+                  </li>
                 ))}
               </ul>
             </Card>
@@ -228,32 +297,35 @@ export function ContactDetail(props: { id: string }) {
         </Section>
       )}
 
-      {/* Common ground */}
       {sharedInterests.length > 0 && (
-        <Card className="mb-4">
-          <div className="text-xs font-semibold text-gray-500">In common with you</div>
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {sharedInterests.map((i) => (
-              <Chip key={i} label={`✨ ${i}`} />
-            ))}
-          </div>
-        </Card>
+        <Section title="In common with you">
+          <Card>
+            <div className="flex flex-wrap gap-1">
+              {sharedInterests.map((i) => (
+                <Chip key={i} label={i} />
+              ))}
+            </div>
+          </Card>
+        </Section>
       )}
 
-      {/* Details */}
       {details.length > 0 && (
         <Section title="Details">
           <Card>
-            <dl className="space-y-2">
+            <dl className="space-y-2.5">
               {details.map(([label, value]) => (
                 <div key={label} className="flex gap-3 text-sm">
-                  <dt className="w-24 shrink-0 text-gray-500">{label}</dt>
+                  <dt className="w-24 shrink-0 text-2xs uppercase tracking-[0.08em] text-muted">
+                    {label}
+                  </dt>
                   <dd className="min-w-0 flex-1">{value}</dd>
                 </div>
               ))}
               {contact.links.length > 0 && (
                 <div className="flex gap-3 text-sm">
-                  <dt className="w-24 shrink-0 text-gray-500">Links</dt>
+                  <dt className="w-24 shrink-0 text-2xs uppercase tracking-[0.08em] text-muted">
+                    Links
+                  </dt>
                   <dd className="flex min-w-0 flex-1 flex-wrap gap-2">
                     {contact.links.map((l) => (
                       <a
@@ -261,7 +333,7 @@ export function ContactDetail(props: { id: string }) {
                         href={l.url.startsWith('http') ? l.url : `https://${l.url}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent-600 underline dark:text-accent-400"
+                        className="underline"
                       >
                         {l.label}
                       </a>
@@ -271,7 +343,7 @@ export function ContactDetail(props: { id: string }) {
               )}
             </dl>
             {(contact.interests.length > 0 || contact.tags.length > 0) && (
-              <div className="mt-3 flex flex-wrap gap-1">
+              <div className="mt-4 flex flex-wrap gap-1 border-t border-line pt-3">
                 {contact.interests.map((i) => (
                   <Chip key={`i-${i}`} label={i} />
                 ))}
@@ -281,7 +353,7 @@ export function ContactDetail(props: { id: string }) {
               </div>
             )}
             {contact.notes && (
-              <p className="mt-3 whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300">
+              <p className="mt-4 whitespace-pre-wrap border-t border-line pt-3 text-sm leading-relaxed text-muted">
                 {contact.notes}
               </p>
             )}
@@ -289,48 +361,46 @@ export function ContactDetail(props: { id: string }) {
         </Section>
       )}
 
-      {/* Reciprocity */}
       {reciprocity.me + reciprocity.them >= 3 && (
-        <Card className="mb-4">
-          <div className="text-xs font-semibold text-gray-500">Reciprocity</div>
-          <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-            <div
-              className="bg-accent-500"
-              style={{ width: `${(reciprocity.me / (reciprocity.me + reciprocity.them)) * 100}%` }}
-            />
-            <div className="flex-1 bg-emerald-400" />
-          </div>
-          <div className="mt-1 flex justify-between text-[10px] text-gray-500">
-            <span>You initiate ({Math.round(reciprocity.me)})</span>
-            <span>They initiate ({Math.round(reciprocity.them)})</span>
-          </div>
-          {reciprocity.balance < -0.6 && (
-            <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-              You're carrying this one — maybe let them come to you.
+        <Section title="Reciprocity">
+          <Card>
+            <div className="flex h-1.5 overflow-hidden rounded-full bg-soft">
+              <div
+                className="bg-ink"
+                style={{ width: `${(reciprocity.me / (reciprocity.me + reciprocity.them)) * 100}%` }}
+              />
             </div>
-          )}
-        </Card>
+            <div className="mt-2 flex justify-between text-2xs text-muted">
+              <span>You reached out ({Math.round(reciprocity.me)})</span>
+              <span>They did ({Math.round(reciprocity.them)})</span>
+            </div>
+            {reciprocity.balance < -0.6 && (
+              <div className="mt-2 text-2xs text-muted">
+                You are carrying this one — it is fine to let them come to you.
+              </div>
+            )}
+          </Card>
+        </Section>
       )}
 
-      {/* Reminders */}
       <Section title="Reminders">
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {reminders.map((r) => (
             <Card key={r.id}>
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm">{r.title}</div>
-                  <div className="text-xs text-gray-500">
-                    {r.kind} · due {formatDate(r.due_date)}
-                    {r.repeat_days ? ` · every ${r.repeat_days}d` : ''}
+                  <div className="text-2xs text-muted">
+                    {r.kind.replace(/_/g, ' ')} · {formatDate(r.due_date)}
+                    {r.repeat_days ? ` · every ${r.repeat_days} days` : ''}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void completeReminder(r)}
-                  className="rounded-lg bg-emerald-100 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                  className="rounded-md border border-line px-2.5 py-1 text-2xs"
                 >
-                  ✓
+                  Done
                 </button>
               </div>
             </Card>
@@ -338,7 +408,7 @@ export function ContactDetail(props: { id: string }) {
           <div className="flex gap-2">
             <input
               className={inputCls}
-              placeholder="New reminder… (e.g. “call every Sunday”)"
+              placeholder="New reminder…"
               value={reminderDraft}
               onChange={(e) => setReminderDraft(e.target.value)}
             />
@@ -359,7 +429,7 @@ export function ContactDetail(props: { id: string }) {
                 );
                 setReminderDraft('');
               }}
-              className="rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
             >
               Add
             </button>
@@ -367,17 +437,19 @@ export function ContactDetail(props: { id: string }) {
         </div>
       </Section>
 
-      {/* Gifts */}
       <Section title="Gifts">
         <Card>
           {contact.gifts.length > 0 && (
-            <ul className="mb-2 space-y-1 text-sm">
+            <ul className="mb-3 space-y-1.5 text-sm">
               {contact.gifts.map((g, i) => (
                 <li key={i} className="flex justify-between gap-2">
                   <span>
-                    {g.direction === 'given' ? '🎁→' : '→🎁'} {g.what}
+                    <span className="text-2xs uppercase tracking-[0.08em] text-muted">
+                      {g.direction === 'given' ? 'Gave' : 'Got'}
+                    </span>{' '}
+                    {g.what}
                   </span>
-                  <span className="text-xs text-gray-500">{formatDate(g.date)}</span>
+                  <span className="text-2xs text-muted">{formatDate(g.date)}</span>
                 </li>
               ))}
             </ul>
@@ -389,57 +461,17 @@ export function ContactDetail(props: { id: string }) {
               value={giftDraft}
               onChange={(e) => setGiftDraft(e.target.value)}
             />
-            <button type="button" onClick={() => void addGift('given')} className="whitespace-nowrap rounded-xl bg-gray-100 px-3 text-xs font-medium dark:bg-gray-800">
-              Given
-            </button>
-            <button type="button" onClick={() => void addGift('received')} className="whitespace-nowrap rounded-xl bg-gray-100 px-3 text-xs font-medium dark:bg-gray-800">
-              Received
-            </button>
-          </div>
-        </Card>
-      </Section>
-
-      {/* Value log */}
-      <Section title="Value exchanged (intros, advice, favors)">
-        <Card>
-          {valueLogs.length > 0 && (
-            <ul className="mb-2 space-y-1 text-sm">
-              {valueLogs.map((v) => (
-                <li key={v.id} className="flex justify-between gap-2">
-                  <span>
-                    {v.direction === 'given' ? '🫱 Gave' : '🫲 Received'}: {v.what}
-                  </span>
-                  <span className="text-xs text-gray-500">{formatDate(v.date)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex gap-2">
-            <input
-              className={inputCls}
-              placeholder="e.g. “intro to Sarah”, “CV review”…"
-              value={valueDraft}
-              onChange={(e) => setValueDraft(e.target.value)}
-            />
             <button
               type="button"
-              onClick={async () => {
-                if (!valueDraft.trim()) return;
-                await saveValueLog(blankValueLog(contact.id, { what: valueDraft.trim(), direction: 'given' }), true);
-                setValueDraft('');
-              }}
-              className="whitespace-nowrap rounded-xl bg-gray-100 px-3 text-xs font-medium dark:bg-gray-800"
+              onClick={() => void addGift('given')}
+              className="whitespace-nowrap rounded-lg border border-line px-3 text-2xs"
             >
               Gave
             </button>
             <button
               type="button"
-              onClick={async () => {
-                if (!valueDraft.trim()) return;
-                await saveValueLog(blankValueLog(contact.id, { what: valueDraft.trim(), direction: 'received' }), true);
-                setValueDraft('');
-              }}
-              className="whitespace-nowrap rounded-xl bg-gray-100 px-3 text-xs font-medium dark:bg-gray-800"
+              onClick={() => void addGift('received')}
+              className="whitespace-nowrap rounded-lg border border-line px-3 text-2xs"
             >
               Got
             </button>
@@ -447,21 +479,79 @@ export function ContactDetail(props: { id: string }) {
         </Card>
       </Section>
 
-      {/* Opportunities */}
+      <Section title="Value exchanged">
+        <Card>
+          {valueLogs.length > 0 && (
+            <ul className="mb-3 space-y-1.5 text-sm">
+              {valueLogs.map((v) => (
+                <li key={v.id} className="flex justify-between gap-2">
+                  <span>
+                    <span className="text-2xs uppercase tracking-[0.08em] text-muted">
+                      {v.direction === 'given' ? 'Gave' : 'Received'}
+                    </span>{' '}
+                    {v.what}
+                  </span>
+                  <span className="text-2xs text-muted">{formatDate(v.date)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex gap-2">
+            <input
+              className={inputCls}
+              placeholder="Intro, advice, referral…"
+              value={valueDraft}
+              onChange={(e) => setValueDraft(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                if (!valueDraft.trim()) return;
+                await saveValueLog(
+                  blankValueLog(contact.id, { what: valueDraft.trim(), direction: 'given' }),
+                  true,
+                );
+                setValueDraft('');
+              }}
+              className="whitespace-nowrap rounded-lg border border-line px-3 text-2xs"
+            >
+              Gave
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!valueDraft.trim()) return;
+                await saveValueLog(
+                  blankValueLog(contact.id, { what: valueDraft.trim(), direction: 'received' }),
+                  true,
+                );
+                setValueDraft('');
+              }}
+              className="whitespace-nowrap rounded-lg border border-line px-3 text-2xs"
+            >
+              Got
+            </button>
+          </div>
+        </Card>
+      </Section>
+
       <Section title="Opportunities">
         <Card>
           {opportunities.length > 0 && (
-            <ul className="mb-2 space-y-1.5 text-sm">
+            <ul className="mb-3 space-y-2 text-sm">
               {opportunities.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-2">
                   <span className="min-w-0 flex-1 truncate">
-                    {o.title} <span className="text-xs text-gray-500">({o.opp_type})</span>
+                    {o.title} <span className="text-2xs text-muted">({o.opp_type})</span>
                   </span>
                   <select
-                    className="rounded-lg border border-gray-200 bg-transparent px-1 py-0.5 text-xs dark:border-gray-700"
+                    className="rounded-md border border-line bg-transparent px-1.5 py-0.5 text-2xs"
                     value={o.status}
                     onChange={(e) =>
-                      void saveOpportunity({ ...o, status: e.target.value as OpportunityRow['status'] }, false)
+                      void saveOpportunity(
+                        { ...o, status: e.target.value as OpportunityRow['status'] },
+                        false,
+                      )
                     }
                   >
                     <option value="open">open</option>
@@ -476,7 +566,7 @@ export function ContactDetail(props: { id: string }) {
           <div className="flex gap-2">
             <input
               className={inputCls}
-              placeholder="Link an opportunity (job, mission, client…)"
+              placeholder="Job, mission, client…"
               value={oppDraft}
               onChange={(e) => setOppDraft(e.target.value)}
             />
@@ -487,7 +577,7 @@ export function ContactDetail(props: { id: string }) {
                 await saveOpportunity(blankOpportunity(contact.id, { title: oppDraft.trim() }), true);
                 setOppDraft('');
               }}
-              className="rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
             >
               Add
             </button>
@@ -495,11 +585,10 @@ export function ContactDetail(props: { id: string }) {
         </Card>
       </Section>
 
-      {/* Connections */}
       <Section title="Knows">
         <Card>
           {connections.length > 0 && (
-            <ul className="mb-2 space-y-1.5 text-sm">
+            <ul className="mb-3 space-y-2 text-sm">
               {connections.map((cn) => {
                 const otherId = cn.contact_a === contact.id ? cn.contact_b : cn.contact_a;
                 const other = contacts.find((c) => c.id === otherId);
@@ -508,20 +597,21 @@ export function ContactDetail(props: { id: string }) {
                   <li key={cn.id} className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      className="min-w-0 flex-1 truncate text-left text-accent-600 dark:text-accent-400"
+                      className="min-w-0 flex-1 truncate text-left underline"
                       onClick={() => push({ kind: 'contact', id: other.id })}
                     >
                       {contactDisplayName(other)}
-                      <span className="ml-1 text-xs text-gray-500">({cn.kind.replace(/_/g, ' ')})</span>
+                      <span className="ml-1.5 text-2xs text-muted no-underline">
+                        {cn.kind.replace(/_/g, ' ')}
+                      </span>
                     </button>
                     {cn.kind === 'introduced' && !cn.followed_up && (
                       <button
                         type="button"
                         onClick={() => void saveConnection({ ...cn, followed_up: true }, false)}
-                        className="whitespace-nowrap rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-                        title="Ask whether the intro was useful"
+                        className="whitespace-nowrap rounded-md border border-line px-2 py-1 text-2xs"
                       >
-                        Intro follow-up?
+                        Intro follow-up
                       </button>
                     )}
                   </li>
@@ -551,7 +641,7 @@ export function ContactDetail(props: { id: string }) {
                 await saveConnection(blankConnection(contact.id, connectDraft), true);
                 setConnectDraft('');
               }}
-              className="rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
             >
               Link
             </button>
@@ -559,45 +649,47 @@ export function ContactDetail(props: { id: string }) {
         </Card>
       </Section>
 
-      {/* Timeline */}
       <Section title="Timeline">
         {interactions.length === 0 ? (
           <Card>
-            <div className="text-sm text-gray-500">No interactions logged yet.</div>
+            <div className="text-sm text-muted">No interactions logged yet.</div>
           </Card>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {interactions.map((i) => (
               <Card key={i.id}>
-                <div className="flex items-start gap-2">
-                  <span className="text-base">{interactionIcon(i.type)}</span>
+                <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm">
-                      {i.summary || interactionLabel(i.type)}
+                      {i.summary || labelOf(INTERACTION_TYPES, i.type)}
                       {i.planned && (
-                        <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
+                        <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-2xs text-muted">
                           planned
                         </span>
                       )}
                       {i.needs_reply && (
-                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-2xs text-muted">
                           awaiting reply
                         </span>
                       )}
                     </div>
                     {i.notes && (
-                      <div className="mt-0.5 whitespace-pre-wrap text-xs text-gray-500">{i.notes}</div>
+                      <div className="mt-1 whitespace-pre-wrap text-2xs leading-relaxed text-muted">
+                        {i.notes}
+                      </div>
                     )}
-                    <div className="mt-0.5 text-[10px] text-gray-400">{formatDate(i.date)}</div>
+                    <div className="mt-1 text-2xs text-muted opacity-70">
+                      {labelOf(INTERACTION_TYPES, i.type)} · {formatDate(i.date)}
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
                       if (window.confirm('Delete this entry?')) void softDelete('interaction', i.id);
                     }}
-                    className="text-xs text-gray-300 dark:text-gray-600"
+                    className="text-2xs text-muted"
                   >
-                    ✕
+                    Remove
                   </button>
                 </div>
               </Card>
@@ -609,24 +701,4 @@ export function ContactDetail(props: { id: string }) {
   );
 }
 
-function circleLabel(c: ContactRow): string {
-  return { family: '👨‍👩‍👧 Family', friends: '💛 Friends', work: '💼 Work', acquaintances: '👋 Acquaintance' }[c.circle];
-}
-function energyLabel(c: ContactRow): string {
-  return { close: 'Close', friendly: 'Friendly', professional: 'Professional', casual: 'Casual', nurture: 'To nurture' }[c.energy!];
-}
-function pipelineLabel(c: ContactRow): string {
-  return { met: 'Met', follow_up: 'To follow up', in_discussion: 'In discussion', opportunity: 'Opportunity', established: 'Established' }[c.pipeline!];
-}
-function goalLabel(c: ContactRow): string | null {
-  if (!c.goal_type) return null;
-  return { see_again: 'See again', become_friends: 'Become friends', collaborate: 'Collaborate', keep_in_touch: 'Keep in touch' }[c.goal_type];
-}
-function interactionIcon(type: string): string {
-  return (
-    { call: '📞', message: '💬', coffee: '☕️', meetup: '🤝', event: '🎪', gift: '🎁', other: '✨' }[type] ?? '✨'
-  );
-}
-function interactionLabel(type: string): string {
-  return { call: 'Call', message: 'Message', coffee: 'Coffee', meetup: 'Met up', event: 'Event', gift: 'Gift', other: 'Interaction' }[type] ?? 'Interaction';
-}
+export type { ContactRow };
