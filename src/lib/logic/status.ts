@@ -1,0 +1,64 @@
+import type { Circle, ContactRow, Energy } from '../db';
+
+export type ContactStatus = 'active' | 'drifting' | 'lost';
+
+const CIRCLE_DEFAULT_DAYS: Record<Circle, number> = {
+  family: 30,
+  friends: 45,
+  work: 90,
+  acquaintances: 180,
+};
+
+const ENERGY_DAYS: Record<Energy, number> = {
+  close: 21,
+  nurture: 30,
+  friendly: 60,
+  professional: 90,
+  casual: 180,
+};
+
+/** Desired contact cadence: explicit override, else the tightest of circle/energy defaults. */
+export function effectiveFrequencyDays(contact: ContactRow): number {
+  if (contact.frequency_days && contact.frequency_days > 0) return contact.frequency_days;
+  const circleDays = CIRCLE_DEFAULT_DAYS[contact.circle] ?? 90;
+  const energyDays = contact.energy ? ENERGY_DAYS[contact.energy] : Infinity;
+  return Math.min(circleDays, energyDays);
+}
+
+/** Reference point for "how long since we talked": last interaction, else met date, else creation. */
+export function lastTouchIso(contact: ContactRow, lastInteractionIso: string | null): string {
+  if (lastInteractionIso) return lastInteractionIso;
+  if (contact.met_date) return `${contact.met_date}T12:00:00`;
+  return contact.created_at;
+}
+
+export function daysSinceTouch(
+  contact: ContactRow,
+  lastInteractionIso: string | null,
+  now = new Date(),
+): number {
+  const ref = new Date(lastTouchIso(contact, lastInteractionIso)).getTime();
+  return Math.floor((now.getTime() - ref) / 86_400_000);
+}
+
+/** active: within cadence · drifting: up to 2.5x cadence · lost: beyond. */
+export function contactStatus(
+  contact: ContactRow,
+  lastInteractionIso: string | null,
+  now = new Date(),
+): ContactStatus {
+  const days = daysSinceTouch(contact, lastInteractionIso, now);
+  const freq = effectiveFrequencyDays(contact);
+  if (days <= freq) return 'active';
+  if (days <= freq * 2.5) return 'drifting';
+  return 'lost';
+}
+
+/** Positive when a follow-up is overdue (days past the cadence). */
+export function daysOverdue(
+  contact: ContactRow,
+  lastInteractionIso: string | null,
+  now = new Date(),
+): number {
+  return daysSinceTouch(contact, lastInteractionIso, now) - effectiveFrequencyDays(contact);
+}

@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forceCenter,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from 'd3-force';
+import type { ConnectionRow, ContactRow } from '../../lib/db';
+
+type Node = SimulationNodeDatum & { id: string; label: string; group: string; me?: boolean };
+type Link = SimulationLinkDatum<Node>;
+
+const GROUP_COLORS: Record<string, string> = {
+  family: '#f43f5e',
+  friends: '#f59e0b',
+  work: '#6366f1',
+  acquaintances: '#14b8a6',
+  me: '#111827',
+};
+
+/**
+ * Force-directed network map. Everyone is linked to "Me" so isolated
+ * contacts still place sensibly; explicit connections add the real edges.
+ */
+export function NetworkGraph(props: {
+  contacts: ContactRow[];
+  connections: ConnectionRow[];
+  highlight: string[];
+  onSelect: (id: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ w: 360, h: 380 });
+  const nodesRef = useRef<Node[]>([]);
+  const [, setTick] = useState(0);
+
+  const { nodes, links } = useMemo(() => {
+    const nodes: Node[] = [
+      { id: '__me__', label: 'Me', group: 'me', me: true },
+      ...props.contacts.map((c) => ({
+        id: c.id,
+        label: c.nickname || c.first_name,
+        group: c.circle,
+      })),
+    ];
+    const ids = new Set(nodes.map((n) => n.id));
+    const links: Link[] = props.contacts.map((c) => ({ source: '__me__', target: c.id }));
+    for (const cn of props.connections) {
+      if (ids.has(cn.contact_a) && ids.has(cn.contact_b)) {
+        links.push({ source: cn.contact_a, target: cn.contact_b });
+      }
+    }
+    return { nodes, links };
+  }, [props.contacts, props.connections]);
+
+  useEffect(() => {
+    const el = canvasRef.current?.parentElement;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setSize({ w: el.clientWidth, h: Math.max(320, Math.min(el.clientWidth, 420)) }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+    const sim = forceSimulation(nodes)
+      .force('link', forceLink<Node, Link>(links).id((d) => d.id).distance(60).strength(0.35))
+      .force('charge', forceManyBody().strength(-160))
+      .force('center', forceCenter(size.w / 2, size.h / 2))
+      .force('collide', forceCollide(26))
+      .on('tick', () => setTick((t) => t + 1));
+    return () => {
+      sim.stop();
+    };
+  }, [nodes, links, size.w, size.h]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = size.w * dpr;
+    canvas.height = size.h * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    ctx.clearRect(0, 0, size.w, size.h);
+
+    ctx.strokeStyle = dark ? '#374151' : '#d1d5db';
+    ctx.lineWidth = 1;
+    for (const link of links) {
+      const s = link.source as Node;
+      const t = link.target as Node;
+      if (s.x == null || t.x == null) continue;
+      const highlighted =
+        props.highlight.includes(s.id) && props.highlight.includes(t.id);
+      ctx.strokeStyle = highlighted ? '#f43f5e' : dark ? '#374151' : '#d1d5db';
+      ctx.lineWidth = highlighted ? 2.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x!, s.y!);
+      ctx.lineTo(t.x!, t.y!);
+      ctx.stroke();
+    }
+
+    for (const node of nodesRef.current) {
+      if (node.x == null) continue;
+      const r = node.me ? 16 : 11;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y!, r, 0, Math.PI * 2);
+      ctx.fillStyle = GROUP_COLORS[node.group] ?? '#6366f1';
+      ctx.fill();
+      if (props.highlight.includes(node.id)) {
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.fillStyle = dark ? '#e5e7eb' : '#111827';
+      ctx.font = '10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(node.label.slice(0, 12), node.x, node.y! + r + 10);
+    }
+  });
+
+  return (
+    <div className="w-full">
+      <canvas
+        ref={canvasRef}
+        style={{ width: size.w, height: size.h, touchAction: 'manipulation' }}
+        className="rounded-2xl"
+        onClick={(e) => {
+          const rect = canvasRef.current!.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          for (const node of nodesRef.current) {
+            if (node.x == null || node.me) continue;
+            if (Math.hypot(node.x - x, node.y! - y) < 16) {
+              props.onSelect(node.id);
+              return;
+            }
+          }
+        }}
+      />
+    </div>
+  );
+}
