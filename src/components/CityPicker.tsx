@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { countryName, searchCities, type City } from '../lib/geo';
+import { LocationPicker } from '../features/map/LocationPicker';
 import { inputCls } from './ui';
 
 export type PlaceValue = {
@@ -9,7 +10,10 @@ export type PlaceValue = {
   lng: number | null;
 };
 
-/** City autocomplete over the bundled world-cities dataset. */
+/**
+ * City autocomplete over the bundled world-cities dataset, with a way out
+ * for anywhere it does not know: place the point on the globe by hand.
+ */
 export function CityPicker(props: {
   value: PlaceValue;
   onChange: (place: PlaceValue) => void;
@@ -18,6 +22,8 @@ export function CityPicker(props: {
   const [query, setQuery] = useState(props.value.city ?? '');
   const [options, setOptions] = useState<City[]>([]);
   const [open, setOpen] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [picking, setPicking] = useState(false);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -27,8 +33,13 @@ export function CityPicker(props: {
   const search = async (q: string) => {
     const mySeq = ++seq.current;
     const results = await searchCities(q);
-    if (mySeq === seq.current) setOptions(results);
+    if (mySeq !== seq.current) return;
+    setOptions(results);
+    setSearched(q.trim().length >= 2);
   };
+
+  const noMatch = open && searched && options.length === 0;
+  const hasCoords = props.value.lat != null && props.value.lng != null;
 
   return (
     <div className="relative">
@@ -54,13 +65,37 @@ export function CityPicker(props: {
           }
         }}
       />
-      {open && options.length > 0 && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
+
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <span className="text-2xs text-muted">
+          {hasCoords ? (
+            <>
+              On the map at {props.value.lat!.toFixed(2)}, {props.value.lng!.toFixed(2)}
+              {props.value.country ? ` · ${countryName(props.value.country)}` : ''}
+            </>
+          ) : query.trim() ? (
+            'Not on the map yet'
+          ) : (
+            ''
+          )}
+        </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setPicking(true)}
+          className="shrink-0 text-2xs text-muted underline"
+        >
+          {hasCoords ? 'Move on globe' : 'Place on globe'}
+        </button>
+      </div>
+
+      {open && (options.length > 0 || noMatch) && (
+        <div className="absolute inset-x-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-line bg-surface shadow-lg">
           {options.map((city) => (
             <button
               key={`${city.name}|${city.lat}|${city.lng}`}
               type="button"
-              className="flex w-full items-baseline justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-800"
+              className="flex w-full items-baseline justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-soft"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 props.onChange({
@@ -74,10 +109,37 @@ export function CityPicker(props: {
               }}
             >
               <span>{city.name}</span>
-              <span className="text-xs text-gray-500">{countryName(city.country)}</span>
+              <span className="text-2xs text-muted">{countryName(city.country)}</span>
             </button>
           ))}
+          {noMatch && (
+            <button
+              type="button"
+              className="flex w-full flex-col gap-0.5 px-3 py-2.5 text-left transition-colors hover:bg-soft"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                setPicking(true);
+              }}
+            >
+              <span className="text-sm">No match for “{query.trim()}”</span>
+              <span className="text-2xs text-muted">Place the point on the globe yourself</span>
+            </button>
+          )}
         </div>
+      )}
+
+      {picking && (
+        <LocationPicker
+          initialName={query || props.value.city}
+          initial={hasCoords ? { lat: props.value.lat!, lng: props.value.lng! } : null}
+          onCancel={() => setPicking(false)}
+          onConfirm={(place) => {
+            props.onChange(place);
+            setQuery(place.city ?? '');
+            setPicking(false);
+          }}
+        />
       )}
     </div>
   );

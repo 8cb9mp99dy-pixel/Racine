@@ -101,6 +101,9 @@ export function GlobeCanvas(props: {
    * the window, so the page never has to scroll to show the whole globe.
    */
   fill?: boolean;
+  /** Tapping the sphere reports coordinates instead of selecting a pin. */
+  pick?: { lat: number; lng: number } | null;
+  onPick?: (coords: { lat: number; lng: number }) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 360, h: 360 });
@@ -270,8 +273,50 @@ export function GlobeCanvas(props: {
       }
     }
 
+    // The point being placed by hand: a ring and crosshair, so it never
+    // looks like one of the saved pins.
+    if (props.pick) {
+      const behind =
+        props.mode === 'globe' &&
+        geoDistance([props.pick.lng, props.pick.lat], center) > Math.PI / 2;
+      const xy = behind ? null : projection([props.pick.lng, props.pick.lat]);
+      if (xy) {
+        const unit = Math.max(1, Math.min(size.w, size.h) / 340);
+        const r = 9 * unit;
+        ctx.strokeStyle = palette.pinSelected;
+        ctx.lineWidth = 2 * unit;
+        ctx.beginPath();
+        ctx.arc(xy[0], xy[1], r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(xy[0] - r * 1.7, xy[1]);
+        ctx.lineTo(xy[0] - r * 0.4, xy[1]);
+        ctx.moveTo(xy[0] + r * 0.4, xy[1]);
+        ctx.lineTo(xy[0] + r * 1.7, xy[1]);
+        ctx.moveTo(xy[0], xy[1] - r * 1.7);
+        ctx.lineTo(xy[0], xy[1] - r * 0.4);
+        ctx.moveTo(xy[0], xy[1] + r * 0.4);
+        ctx.lineTo(xy[0], xy[1] + r * 1.7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(xy[0], xy[1], 2 * unit, 0, Math.PI * 2);
+        ctx.fillStyle = palette.pinSelected;
+        ctx.fill();
+      }
+    }
+
     ctx.restore();
-  }, [projection, props.points, props.selectedKey, props.mode, props.view, size, rotation, zoom]);
+  }, [
+    projection,
+    props.points,
+    props.selectedKey,
+    props.mode,
+    props.view,
+    props.pick,
+    size,
+    rotation,
+    zoom,
+  ]);
 
   const pointerPos = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -311,6 +356,26 @@ export function GlobeCanvas(props: {
           drag.current = null;
           if (wasDrag) return;
           const { x, y } = pointerPos(e);
+
+          if (props.onPick) {
+            // Outside the disc there is no globe to place a point on.
+            if (props.mode === 'globe') {
+              const radius = (Math.min(size.w, size.h) / 2 - 6) * zoom;
+              if (Math.hypot(x - size.w / 2, y - size.h / 2) > radius) return;
+            }
+            const inverted = projection.invert?.([x, y]);
+            if (
+              inverted &&
+              Number.isFinite(inverted[0]) &&
+              Number.isFinite(inverted[1]) &&
+              Math.abs(inverted[1]) <= 90 &&
+              Math.abs(inverted[0]) <= 180
+            ) {
+              props.onPick({ lat: inverted[1], lng: inverted[0] });
+            }
+            return;
+          }
+
           const center: [number, number] =
             props.mode === 'globe' ? [-rotation[0], -rotation[1]] : [0, 0];
           let best: { key: string; dist: number } | null = null;

@@ -37,6 +37,32 @@ export async function searchCities(query: string, limit = 8): Promise<City[]> {
   return [...starts, ...contains].slice(0, limit);
 }
 
+/**
+ * Closest city in the bundled dataset to an arbitrary point, used to label
+ * and country-code a pin the user dropped by hand. Distance is the
+ * equirectangular approximation — plenty at city scale.
+ */
+export async function nearestCity(
+  lat: number,
+  lng: number,
+): Promise<{ city: City; km: number } | null> {
+  const cities = await loadCities();
+  let best: City | null = null;
+  let bestScore = Infinity;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  for (const city of cities) {
+    const dy = city.lat - lat;
+    const dx = (city.lng - lng) * cosLat;
+    const score = dx * dx + dy * dy;
+    if (score < bestScore) {
+      bestScore = score;
+      best = city;
+    }
+  }
+  if (!best) return null;
+  return { city: best, km: Math.sqrt(bestScore) * 111.32 };
+}
+
 const regionNames =
   typeof Intl !== 'undefined' ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
 

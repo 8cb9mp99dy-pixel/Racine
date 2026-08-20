@@ -52,6 +52,10 @@ npm run build # production build into dist/
   imported from a `.vcf` file without ever overwriting what you wrote.
 - **Reminders**: opt-in system notifications when someone slips past their
   rhythm, with a grace period and a quiet window you set in Settings.
+- **Places the city list does not know**: when the search finds no match, drop
+  the point on the globe or the flat map yourself. Racine keeps your name for
+  it and borrows the country from the nearest known place, so the map and the
+  country counts still work.
 
 ## Layout
 

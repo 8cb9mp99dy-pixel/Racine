@@ -125,12 +125,16 @@ export function Sheet(props: {
   action?: ReactNode;
   /** Wider desktop panel, for screens that lay their content out in columns. */
   wide?: boolean;
+  /** Sits above another open sheet, for a picker opened from a form. */
+  elevated?: boolean;
   children: ReactNode;
 }) {
   return (
     // Full-screen on a phone; a centred panel over a dimmed page on desktop.
     <div
-      className="fixed inset-0 z-40 flex flex-col bg-page lg:items-center lg:justify-center lg:bg-ink/25 lg:p-8 lg:backdrop-blur-sm"
+      className={`fixed inset-0 flex flex-col bg-page lg:items-center lg:justify-center lg:bg-ink/25 lg:p-8 lg:backdrop-blur-sm ${
+        props.elevated ? 'z-50' : 'z-40'
+      }`}
       onClick={(e) => {
         // Desktop only: clicking the backdrop closes, like any macOS sheet.
         if (e.target === e.currentTarget) props.onClose();
