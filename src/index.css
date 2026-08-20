@@ -53,3 +53,21 @@ body {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
+/*
+ * Desktop only: a stack of Sections becomes balanced columns, so a wide
+ * window is filled with content instead of one narrow ribbon. Sections
+ * carry break-inside: avoid, so none of them is ever split down the middle.
+ */
+@media (min-width: 1024px) {
+  .masonry {
+    column-count: 2;
+    column-gap: 2rem;
+    column-fill: balance;
+  }
+}
+@media (min-width: 1536px) {
+  .masonry {
+    column-count: 3;
+  }
+}

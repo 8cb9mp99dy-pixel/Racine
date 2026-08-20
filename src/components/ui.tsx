@@ -5,7 +5,9 @@ import { Icon } from './Icon';
 
 export function Section(props: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mb-7">
+    // break-inside-avoid keeps a section whole when a screen lays its
+    // sections out in desktop columns (see .masonry in index.css).
+    <section className="mb-7 break-inside-avoid">
       <div className="mb-2 flex items-center justify-between px-0.5">
         <h2 className="text-2xs font-semibold uppercase tracking-[0.14em] text-muted">
           {props.title}
@@ -121,27 +123,45 @@ export function Sheet(props: {
   title: string;
   onClose: () => void;
   action?: ReactNode;
+  /** Wider desktop panel, for screens that lay their content out in columns. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-page">
-      <header
-        className="flex items-center justify-between gap-2 border-b border-line bg-surface/90 px-2 py-2 backdrop-blur-xl"
-        style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
+    // Full-screen on a phone; a centred panel over a dimmed page on desktop.
+    <div
+      className="fixed inset-0 z-40 flex flex-col bg-page lg:items-center lg:justify-center lg:bg-ink/25 lg:p-8 lg:backdrop-blur-sm"
+      onClick={(e) => {
+        // Desktop only: clicking the backdrop closes, like any macOS sheet.
+        if (e.target === e.currentTarget) props.onClose();
+      }}
+    >
+      <div
+        className={`flex min-h-0 flex-1 flex-col lg:h-auto lg:max-h-[88vh] lg:w-full lg:flex-none lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line lg:bg-page lg:shadow-2xl ${
+          props.wide ? 'lg:max-w-5xl' : 'lg:max-w-3xl'
+        }`}
       >
-        <button
-          type="button"
-          onClick={props.onClose}
-          className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-sm text-muted"
+        <header
+          className="flex items-center justify-between gap-2 border-b border-line bg-surface/90 px-2 py-2 backdrop-blur-xl lg:px-4 lg:py-3"
+          style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
         >
-          <Icon name="chevron-left" size={18} />
-          Back
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{props.title}</h1>
-        <div className="min-w-[3.5rem] text-right text-sm">{props.action}</div>
-      </header>
-      <div className="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-3 pb-28 pt-4">
-        {props.children}
+          <button
+            type="button"
+            onClick={props.onClose}
+            className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-sm text-muted"
+          >
+            <Icon name="chevron-left" size={18} />
+            <span className="lg:hidden">Back</span>
+            <span className="hidden lg:inline">Close</span>
+          </button>
+          <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">
+            {props.title}
+          </h1>
+          <div className="min-w-[3.5rem] text-right text-sm">{props.action}</div>
+        </header>
+        <div className="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-3 pb-28 pt-4 lg:max-w-none lg:px-6 lg:pb-8">
+          {props.children}
+        </div>
       </div>
     </div>
   );

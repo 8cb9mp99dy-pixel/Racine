@@ -47,7 +47,8 @@ export function PrepareMeeting(props: { id: string }) {
   if (guideQuestions.length === 0) guideQuestions.push('What have they been up to lately?');
 
   return (
-    <Sheet title={`Before you see ${contact.nickname || contact.first_name}`} onClose={pop}>
+    <Sheet title={`Before you see ${contact.nickname || contact.first_name}`} onClose={pop} wide>
+      <div className="masonry">
       <Section title="At a glance">
         <Card>
           <ul className="space-y-2 text-sm">
@@ -135,6 +136,7 @@ export function PrepareMeeting(props: { id: string }) {
           </div>
         </Section>
       )}
+      </div>
     </Sheet>
   );
 }

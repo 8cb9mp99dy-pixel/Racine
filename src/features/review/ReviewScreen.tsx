@@ -71,8 +71,8 @@ export function ReviewScreen() {
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between px-0.5">
-        <h1 className="text-xl font-semibold tracking-tight">Review</h1>
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3 px-0.5 lg:mb-7">
+        <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">Review</h1>
         <Segmented
           value={view}
           onChange={setView}
@@ -85,7 +85,7 @@ export function ReviewScreen() {
       </header>
 
       {view === 'stats' && (
-        <>
+        <div className="masonry">
           <Section title="This month">
             <Card>
               <div className="grid grid-cols-3 gap-3 text-center">
@@ -234,11 +234,19 @@ export function ReviewScreen() {
               </div>
             </Section>
           )}
-        </>
+        </div>
       )}
 
-      {view === 'templates' && <Templates />}
-      {view === 'settings' && <SettingsPanel />}
+      {view === 'templates' && (
+        <div className="lg:max-w-2xl">
+          <Templates />
+        </div>
+      )}
+      {view === 'settings' && (
+        <div className="lg:max-w-2xl">
+          <SettingsPanel />
+        </div>
+      )}
     </div>
   );
 }

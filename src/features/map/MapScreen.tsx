@@ -112,47 +112,78 @@ export function MapScreen() {
   const selectedCluster = selected ? clusters.get(selected) : null;
   const unplaced = contacts.filter((c) => c.lat == null && c.origin_lat == null);
 
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Segmented
+        value={mode}
+        onChange={setMode}
+        options={[
+          ['globe', 'Globe'],
+          ['flat', 'Flat'],
+        ]}
+      />
+      <Segmented
+        value={view}
+        onChange={setView}
+        options={[
+          ['pins', 'Pins'],
+          ['heat', 'Heatmap'],
+        ]}
+      />
+    </div>
+  );
+
+  const hometowns = (
+    <label className="flex shrink-0 items-center gap-1.5 text-2xs text-muted">
+      <input
+        type="checkbox"
+        checked={includeOrigins}
+        onChange={(e) => setIncludeOrigins(e.target.checked)}
+        className="h-3.5 w-3.5 accent-black dark:accent-white"
+      />
+      Hometowns
+    </label>
+  );
+
   return (
-    <div>
-      <header className="mb-2 flex items-start justify-between px-0.5">
+    // Desktop: one screenful, no page scroll — the globe fills the pane and
+    // the breakdown scrolls inside its own rail. Mobile keeps the stack.
+    <div className="lg:flex lg:h-[calc(100vh-5.5rem)] lg:flex-col lg:overflow-hidden">
+      <header className="mb-2 flex items-start justify-between gap-4 px-0.5 lg:mb-3 lg:items-center">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Racine</h1>
+          <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">Racine</h1>
           <p className="text-xs text-muted">
             {contacts.length} {contacts.length === 1 ? 'person' : 'people'} · {byCountry.length}{' '}
-            {byCountry.length === 1 ? 'country' : 'countries'}
+            {byCountry.length === 1 ? 'country' : 'countries'} · {placed.length}{' '}
+            {placed.length === 1 ? 'pin' : 'pins'}
           </p>
         </div>
-        <SyncBadge />
+        <div className="hidden items-center gap-4 lg:flex">
+          {controls}
+          {hometowns}
+        </div>
+        <div className="lg:hidden">
+          <SyncBadge />
+        </div>
       </header>
 
-      <div className="relative -mx-1">
-        <GlobeCanvas
-          mode={mode}
-          view={view}
-          points={points}
-          selectedKey={selected}
-          onSelect={setSelected}
-        />
-      </div>
+      <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-8">
+        <div className="relative -mx-1 lg:mx-0 lg:min-h-0 lg:flex-1">
+          <GlobeCanvas
+            fill
+            mode={mode}
+            view={view}
+            points={points}
+            selectedKey={selected}
+            onSelect={setSelected}
+          />
+        </div>
 
-      <div className="mb-5 mt-1 flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            ['globe', 'Globe'],
-            ['flat', 'Flat'],
-          ]}
-        />
-        <Segmented
-          value={view}
-          onChange={setView}
-          options={[
-            ['pins', 'Pins'],
-            ['heat', 'Heatmap'],
-          ]}
-        />
-      </div>
+        <div className="lg:min-h-0 lg:w-[19rem] lg:shrink-0 lg:overflow-y-auto lg:pr-1">
+          <div className="mb-5 mt-1 flex items-center justify-between gap-3 px-0.5 lg:hidden">
+            {controls}
+            {hometowns}
+          </div>
 
       {placed.length === 0 ? (
         <>
@@ -171,22 +202,7 @@ export function MapScreen() {
           </div>
         </>
       ) : (
-        <>
-          <div className="mb-6 flex items-center justify-between px-0.5 text-2xs text-muted">
-            <span>
-              {placed.length} {placed.length === 1 ? 'pin' : 'pins'} · drag to rotate, tap a point
-            </span>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={includeOrigins}
-                onChange={(e) => setIncludeOrigins(e.target.checked)}
-                className="h-3.5 w-3.5 accent-black dark:accent-white"
-              />
-              Hometowns
-            </label>
-          </div>
-
+          <div>
           {selectedCluster && (
             <Section title={selectedCluster.label || 'Selected location'}>
               <div className="space-y-1.5">
@@ -214,7 +230,7 @@ export function MapScreen() {
                   {topCities.map((city) => (
                     <li key={city.label} className="flex items-center gap-3">
                       <span className="w-24 shrink-0 truncate text-xs">{city.label}</span>
-                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-soft">
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
                         <span
                           className="block h-full rounded-full bg-ink"
                           style={{ width: `${(city.count / topCities[0].count) * 100}%` }}
@@ -239,27 +255,29 @@ export function MapScreen() {
               </div>
             </Card>
           </Section>
-        </>
-      )}
 
-      {unplaced.length > 0 && (
-        <Section title={`No location yet (${unplaced.length})`}>
-          <Card>
-            <div className="flex flex-wrap gap-1.5">
-              {unplaced.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => openContact(c.id)}
-                  className="rounded-full border border-line px-2.5 py-1 text-xs text-muted"
-                >
-                  {contactDisplayName(c)}
-                </button>
-              ))}
-            </div>
-          </Card>
-        </Section>
+          {unplaced.length > 0 && (
+            <Section title={`No location yet (${unplaced.length})`}>
+              <Card>
+                <div className="flex flex-wrap gap-1.5">
+                  {unplaced.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => openContact(c.id)}
+                      className="rounded-full border border-line px-2.5 py-1 text-xs text-muted"
+                    >
+                      {contactDisplayName(c)}
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            </Section>
+          )}
+          </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

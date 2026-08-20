@@ -78,8 +78,8 @@ export function NetworkScreen() {
 
   return (
     <div>
-      <header className="mb-3 px-0.5">
-        <h1 className="text-xl font-semibold tracking-tight">Network</h1>
+      <header className="mb-3 px-0.5 lg:mb-5">
+        <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">Network</h1>
       </header>
 
       <div className="no-scrollbar mb-5 flex gap-1.5 overflow-x-auto pb-1">
@@ -89,7 +89,7 @@ export function NetworkScreen() {
       </div>
 
       {view === 'pipeline' && (
-        <>
+        <div className="masonry">
           {pro.length === 0 ? (
             <EmptyState
               title="No professional contacts yet"
@@ -173,12 +173,12 @@ export function NetworkScreen() {
               </Section>
             </>
           )}
-        </>
+        </div>
       )}
 
       {view === 'graph' && (
-        <>
-          <div className="-mx-1 mb-5">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
+          <div className="-mx-1 mb-5 lg:mx-0 lg:mb-0">
             {contacts.length === 0 ? (
               <EmptyState title="Nothing to draw yet" />
             ) : (
@@ -225,7 +225,7 @@ export function NetworkScreen() {
               )}
             </Card>
           </Section>
-        </>
+        </div>
       )}
 
       {view === 'intros' && (
@@ -270,7 +270,7 @@ export function NetworkScreen() {
       )}
 
       {view === 'gaps' && (
-        <>
+        <div className="masonry">
           <Section title="Roles">
             <Card>
               <BarList data={gaps.jobs.slice(0, 8).map((j) => ({ label: j.label, value: j.count }))} />
@@ -309,7 +309,7 @@ export function NetworkScreen() {
               </ul>
             </Card>
           </Section>
-        </>
+        </div>
       )}
 
       {view === 'event' && <EventMode />}

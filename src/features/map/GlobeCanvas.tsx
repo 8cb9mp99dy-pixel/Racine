@@ -96,6 +96,11 @@ export function GlobeCanvas(props: {
   selectedKey: string | null;
   onSelect: (key: string | null) => void;
   height?: number;
+  /**
+   * Desktop only: take the height of the parent pane instead of a share of
+   * the window, so the page never has to scroll to show the whole globe.
+   */
+  fill?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 360, h: 360 });
@@ -107,16 +112,30 @@ export function GlobeCanvas(props: {
   useEffect(() => {
     const el = canvasRef.current?.parentElement;
     if (!el) return;
-    const resize = () =>
+    const resize = () => {
+      const desktop = window.innerWidth >= 1024;
+      if (props.fill && desktop && el.clientHeight > 0) {
+        // The pane already has the right height; just occupy it.
+        setSize({ w: el.clientWidth, h: el.clientHeight });
+        return;
+      }
       setSize({
         w: el.clientWidth,
         h: props.height ?? Math.min(el.clientWidth, Math.max(280, window.innerHeight * 0.46)),
       });
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [props.height]);
+    // The pane is what actually changes height when the window does; watching
+    // both means a missed notification on either still resizes the globe.
+    if (el.parentElement) observer.observe(el.parentElement);
+    window.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, [props.height, props.fill]);
 
   // Idle spin: a slow drift that makes the globe feel alive; any touch stops
   // it so it never fights the user.
@@ -214,9 +233,12 @@ export function GlobeCanvas(props: {
       const selected = props.selectedKey === point.key;
       if (props.view === 'heat' && !selected) continue;
 
-      const r = Math.min(3.2 + Math.sqrt(point.count) * 1.8, 11);
+      // Pins scale with the drawn globe, so they read the same on a phone
+      // and on a 700px desktop sphere.
+      const unit = Math.max(1, Math.min(size.w, size.h) / 340);
+      const r = Math.min((3.2 + Math.sqrt(point.count) * 1.8) * unit, 18);
       ctx.beginPath();
-      ctx.arc(xy[0], xy[1], r + 1.4, 0, Math.PI * 2);
+      ctx.arc(xy[0], xy[1], r + 1.4 * unit, 0, Math.PI * 2);
       ctx.fillStyle = palette.pinRing;
       ctx.fill();
       ctx.beginPath();
@@ -224,7 +246,7 @@ export function GlobeCanvas(props: {
       ctx.fillStyle = selected ? palette.pinSelected : palette.pin;
       ctx.fill();
 
-      if (point.count > 1 && r >= 6) {
+      if (point.count > 1 && r >= 7) {
         ctx.fillStyle = palette.pinRing;
         ctx.font = `600 ${Math.round(r * 1.05)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -233,15 +255,18 @@ export function GlobeCanvas(props: {
       }
 
       if (selected && point.label) {
-        ctx.font = '600 11px system-ui, sans-serif';
+        const fontSize = Math.round(11 * Math.min(unit, 1.5));
+        ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        const boxHeight = fontSize + 8;
         const width = ctx.measureText(point.label).width + 14;
-        roundRect(ctx, xy[0] - width / 2, xy[1] - r - 26, width, 19, 9.5);
+        const top = xy[1] - r - boxHeight - 7;
+        roundRect(ctx, xy[0] - width / 2, top, width, boxHeight, boxHeight / 2);
         ctx.fillStyle = palette.labelBg;
         ctx.fill();
         ctx.fillStyle = palette.labelInk;
-        ctx.fillText(point.label, xy[0], xy[1] - r - 16.5);
+        ctx.fillText(point.label, xy[0], top + boxHeight / 2);
       }
     }
 
@@ -254,7 +279,9 @@ export function GlobeCanvas(props: {
   };
 
   return (
-    <div className="relative w-full">
+    // With `fill`, this wrapper takes the pane's height so measuring it
+    // gives the space available rather than the canvas's own last size.
+    <div className={`relative w-full ${props.fill ? 'lg:h-full' : ''}`}>
       <canvas
         ref={canvasRef}
         style={{ width: size.w, height: size.h, touchAction: 'none' }}
@@ -293,7 +320,8 @@ export function GlobeCanvas(props: {
             const xy = projection([point.lng, point.lat]);
             if (!xy) continue;
             const dist = Math.hypot(xy[0] - x, xy[1] - y);
-            if (dist < 24 && (!best || dist < best.dist)) best = { key: point.key, dist };
+            const hit = 24 * Math.max(1, Math.min(size.w, size.h) / 340);
+            if (dist < hit && (!best || dist < best.dist)) best = { key: point.key, dist };
           }
           props.onSelect(best?.key ?? null);
         }}

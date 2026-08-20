@@ -4,8 +4,11 @@ A personal relationship manager — a smart address book crossed with a small
 personal CRM. Remember everyone you meet, never lose touch by accident, and
 see your whole network on a globe.
 
-Offline-first PWA, mobile-first, English UI. Works entirely on your device;
-cloud sync is optional and added in one screen when you want it.
+Offline-first PWA, English UI. One codebase, two layouts: a single column
+with a bottom tab bar on a phone, and a sidebar with full-width, multi-column
+screens on a Mac — where the Globe page fits one screenful and never scrolls.
+Works entirely on your device; cloud sync is optional and added in one screen
+when you want it.
 
 ## Running it
 

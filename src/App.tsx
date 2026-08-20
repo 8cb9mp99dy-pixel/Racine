@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BottomTabBar, type Tab } from './components/BottomTabBar';
+import { SideNav } from './components/SideNav';
 import { NavProvider, useNav } from './lib/nav';
+import { useContacts } from './lib/hooks';
 import { TodayScreen } from './features/today/TodayScreen';
 import { ContactsScreen } from './features/contacts/ContactsScreen';
 import { ContactDetail } from './features/contacts/ContactDetail';
@@ -34,25 +36,44 @@ function Overlays() {
   );
 }
 
-export default function App() {
+function Shell() {
   const [tab, setTab] = useState<Tab>('map');
+  const contacts = useContacts();
+  const { push } = useNav();
 
   return (
-    <NavProvider>
-      <div className="mx-auto min-h-screen max-w-lg">
-        <main
-          className="px-3 pb-24"
-          style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)' }}
-        >
+    <div className="min-h-screen lg:flex">
+      <SideNav
+        tab={tab}
+        onChange={setTab}
+        onAdd={() => push({ kind: 'capture' })}
+        count={contacts.length}
+      />
+
+      {/* One column on phones, the whole window on a desktop. */}
+      <main
+        className="mx-auto w-full max-w-lg px-3 pb-24 lg:mx-0 lg:max-w-none lg:flex-1 lg:px-10 lg:pb-12 lg:pt-9"
+        style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)' }}
+      >
+        <div className="mx-auto w-full lg:max-w-6xl">
           {tab === 'today' && <TodayScreen />}
           {tab === 'people' && <ContactsScreen />}
           {tab === 'map' && <MapScreen />}
           {tab === 'network' && <NetworkScreen />}
           {tab === 'review' && <ReviewScreen />}
-        </main>
-        <BottomTabBar tab={tab} onChange={setTab} />
-        <Overlays />
-      </div>
+        </div>
+      </main>
+
+      <BottomTabBar tab={tab} onChange={setTab} />
+      <Overlays />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <NavProvider>
+      <Shell />
     </NavProvider>
   );
 }

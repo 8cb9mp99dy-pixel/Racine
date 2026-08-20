@@ -64,28 +64,50 @@ export function NetworkGraph(props: {
     return { nodes, links };
   }, [props.contacts, props.connections]);
 
+  const nodeCount = props.contacts.length + 1;
+
   useEffect(() => {
     const el = canvasRef.current?.parentElement;
     if (!el) return;
-    const observer = new ResizeObserver(() =>
-      setSize({ w: el.clientWidth, h: Math.max(300, Math.min(el.clientWidth, 400)) }),
-    );
+    // The canvas grows with the graph rather than with the window, so a
+    // handful of contacts never floats in a mostly empty rectangle.
+    const resize = () => {
+      const desktop = window.innerWidth >= 1024;
+      const wanted = 190 + nodeCount * 34;
+      const cap = desktop ? window.innerHeight * 0.68 : 400;
+      setSize({
+        w: el.clientWidth,
+        h: Math.max(desktop ? 340 : 300, Math.min(el.clientWidth, cap, wanted)),
+      });
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [nodeCount]);
+
+  // Forces are expressed per unit of canvas size, so the graph fills a big
+  // desktop canvas instead of huddling in the middle of it.
+  const unit = Math.max(1, Math.min(size.w, size.h) / 380);
 
   useEffect(() => {
     nodesRef.current = nodes;
     const sim = forceSimulation(nodes)
-      .force('link', forceLink<Node, Link>(links).id((d) => d.id).distance(60).strength(0.35))
-      .force('charge', forceManyBody().strength(-160))
+      .force(
+        'link',
+        forceLink<Node, Link>(links)
+          .id((d) => d.id)
+          .distance(62 * unit)
+          .strength(0.32),
+      )
+      .force('charge', forceManyBody().strength(-190 * unit))
       .force('center', forceCenter(size.w / 2, size.h / 2))
-      .force('collide', forceCollide(26))
+      .force('collide', forceCollide(26 * unit))
       .on('tick', () => setTick((t) => t + 1));
     return () => {
       sim.stop();
     };
-  }, [nodes, links, size.w, size.h]);
+  }, [nodes, links, size.w, size.h, unit]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -110,7 +132,7 @@ export function NetworkGraph(props: {
       ctx.strokeStyle = highlighted
         ? dark ? '#db7a6f' : '#b8503f'
         : dark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.11)';
-      ctx.lineWidth = highlighted ? 2 : 1;
+      ctx.lineWidth = highlighted ? 2 * unit : 1 * Math.min(unit, 1.4);
       ctx.beginPath();
       ctx.moveTo(s.x!, s.y!);
       ctx.lineTo(t.x!, t.y!);
@@ -119,20 +141,20 @@ export function NetworkGraph(props: {
 
     for (const node of nodesRef.current) {
       if (node.x == null) continue;
-      const r = node.me ? 13 : 8;
+      const r = (node.me ? 13 : 8) * unit;
       ctx.beginPath();
       ctx.arc(node.x, node.y!, r, 0, Math.PI * 2);
       ctx.fillStyle = groups[node.group] ?? groups.acquaintances;
       ctx.fill();
       if (props.highlight.includes(node.id)) {
         ctx.strokeStyle = dark ? '#db7a6f' : '#b8503f';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.5 * unit;
         ctx.stroke();
       }
       ctx.fillStyle = dark ? '#96968f' : '#8a8a86';
-      ctx.font = '10px system-ui, sans-serif';
+      ctx.font = `${Math.round(10 * Math.min(unit, 1.6))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(node.label.slice(0, 12), node.x, node.y! + r + 10);
+      ctx.fillText(node.label.slice(0, 14), node.x, node.y! + r + 12 * Math.min(unit, 1.6));
     }
   });
 
@@ -147,7 +169,7 @@ export function NetworkGraph(props: {
           const y = e.clientY - rect.top;
           for (const node of nodesRef.current) {
             if (node.x == null || node.me) continue;
-            if (Math.hypot(node.x - x, node.y! - y) < 18) {
+            if (Math.hypot(node.x - x, node.y! - y) < 18 * unit) {
               props.onSelect(node.id);
               return;
             }

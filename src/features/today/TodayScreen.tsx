@@ -123,13 +123,17 @@ export function TodayScreen() {
 
   return (
     <div>
-      <header className="mb-5 flex items-start justify-between px-0.5">
+      <header className="mb-5 flex items-start justify-between px-0.5 lg:mb-7">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Today</h1>
+          <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">Today</h1>
           <p className="text-xs text-muted">{formatDate(new Date().toISOString())}</p>
         </div>
-        <SyncBadge />
+        <div className="lg:hidden">
+          <SyncBadge />
+        </div>
       </header>
+
+      <div className="masonry">
 
       {contacts.length === 0 && (
         <EmptyState
@@ -369,6 +373,7 @@ export function TodayScreen() {
           </Card>
         </Section>
       )}
+      </div>
     </div>
   );
 }

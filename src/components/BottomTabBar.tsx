@@ -14,7 +14,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 export function BottomTabBar(props: { tab: Tab; onChange: (tab: Tab) => void }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-xl"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="mx-auto flex max-w-lg">

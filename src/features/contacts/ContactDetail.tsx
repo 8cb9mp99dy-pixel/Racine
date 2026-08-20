@@ -151,6 +151,7 @@ export function ContactDetail(props: { id: string }) {
     <Sheet
       title={contactDisplayName(contact)}
       onClose={pop}
+      wide
       action={
         <button
           type="button"
@@ -406,6 +407,7 @@ export function ContactDetail(props: { id: string }) {
         </Section>
       )}
 
+      <div className="masonry">
       <Section title="Reminders">
         <div className="space-y-1.5">
           {reminders.map((r) => (
@@ -720,6 +722,7 @@ export function ContactDetail(props: { id: string }) {
           </div>
         )}
       </Section>
+      </div>
     </Sheet>
   );
 }

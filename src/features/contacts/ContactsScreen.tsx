@@ -77,12 +77,12 @@ export function ContactsScreen() {
 
   return (
     <div>
-      <header className="mb-3 flex items-center justify-between px-0.5">
-        <h1 className="text-xl font-semibold tracking-tight">People</h1>
+      <header className="mb-3 flex items-center justify-between px-0.5 lg:mb-5">
+        <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">People</h1>
         <span className="text-xs text-muted">{contacts.length}</span>
       </header>
 
-      <div className="relative mb-2.5">
+      <div className="relative mb-2.5 lg:max-w-xl">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
           <Icon name="search" size={16} />
         </span>
@@ -148,7 +148,7 @@ export function ContactsScreen() {
           }
         />
       ) : (
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line lg:grid lg:grid-cols-2 lg:gap-2 lg:divide-y-0 lg:rounded-none lg:border-0 xl:grid-cols-3">
           {visible.map((contact) => {
             const last = lastMap.get(contact.id) ?? null;
             const st = contactStatus(contact, last?.date ?? null);
@@ -160,7 +160,7 @@ export function ContactsScreen() {
                 key={contact.id}
                 type="button"
                 onClick={() => openContact(contact.id)}
-                className="flex w-full items-center gap-3 bg-surface px-3 py-2.5 text-left transition-colors active:bg-soft"
+                className="flex w-full items-center gap-3 bg-surface px-3 py-2.5 text-left transition-colors active:bg-soft lg:rounded-xl lg:border lg:border-line lg:py-3 lg:hover:bg-soft/60"
               >
                 <Avatar contact={contact} />
                 <div className="min-w-0 flex-1">
@@ -197,7 +197,7 @@ export function ContactsScreen() {
       <button
         type="button"
         onClick={() => push({ kind: 'capture' })}
-        className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-ink text-page shadow-lg"
+        className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-ink text-page shadow-lg lg:hidden"
         style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
         aria-label="Add person"
       >

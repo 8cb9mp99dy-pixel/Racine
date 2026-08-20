@@ -31,6 +31,16 @@ matters. This file is about how to work in this repo, not a changelog.
 
 ## UI conventions
 
+- **Two layouts, one tree.** Phone-first classes with `lg:` overrides — never
+  a second component or a JS breakpoint check for layout. Below `lg` it is a
+  single column with the bottom tab bar; at `lg` and up the sidebar
+  (`components/SideNav.tsx`) takes over, the tab bar hides, `<Sheet>` becomes
+  a centred panel over a dimmed page, and stacked `<Section>`s flow into
+  columns via `.masonry` (they carry `break-inside: avoid`).
+- The Globe screen is one screenful on desktop and must not scroll the page:
+  a fixed-height flex column, the globe filling its pane (`fill` on
+  `GlobeCanvas`, which measures the pane rather than the window), and the
+  breakdown scrolling inside its own rail.
 - Five tabs, Globe first — the globe is the home screen, drawn on the page
   background with no card around it.
 - Minimalist: one neutral scale, one accent, three status hues, all as CSS
