@@ -1,13 +1,22 @@
-import { useMemo } from 'react';
-import { Avatar, Card, EmptyState, Section, StatusDot, contactDisplayName } from '../../components/ui';
+import { useMemo, useState } from 'react';
+import {
+  Avatar,
+  Card,
+  EmptyState,
+  Section,
+  StatusDot,
+  contactDisplayName,
+  inputCls,
+} from '../../components/ui';
 import { useContacts, useLastInteractionMap, useReminders, useAllInteractions } from '../../lib/hooks';
 import { contactStatus, daysOverdue, daysSinceTouch } from '../../lib/logic/status';
 import { followUpSuggestions } from '../../lib/logic/suggestions';
 import { daysUntilBirthday, formatDate, timeAgo, todayYmd } from '../../lib/dates';
-import { completeReminder, saveInteraction } from '../../lib/api';
+import { completeReminder, resolvePlanned, saveInteraction } from '../../lib/api';
+import { INTERACTION_TYPES, labelOf } from '../../lib/labels';
 import { useNav } from '../../lib/nav';
 import { SyncBadge } from '../review/SyncBadge';
-import type { ContactRow } from '../../lib/db';
+import type { ContactRow, InteractionRow } from '../../lib/db';
 
 export function TodayScreen() {
   const contacts = useContacts();
@@ -75,12 +84,23 @@ export function TodayScreen() {
 
   // Reminders attached to someone who has died stay on their profile, where
   // they can be read or removed — but they never resurface as a task here.
-  const dueReminders = reminders.filter(
-    (r) =>
-      !r.done &&
-      r.due_date <= today &&
-      !contacts.find((c) => c.id === r.contact_id)?.deceased,
-  );
+  const dueReminders = reminders.filter((r) => {
+    if (r.done || r.due_date > today) return false;
+    if (!r.contact_id) return true;
+    const contact = contacts.find((c) => c.id === r.contact_id);
+    // No contact means it was deleted: an orphan, not a task.
+    return contact != null && !contact.deceased;
+  });
+
+  // Planned meetings whose time has come and gone: ask how it went, so they
+  // become real history instead of silently disappearing.
+  const toDebrief = useMemo(() => {
+    const now = new Date().toISOString();
+    return interactions
+      .filter((i) => i.planned && i.date < now)
+      .map((i) => ({ interaction: i, contact: contacts.find((c) => c.id === i.contact_id) }))
+      .filter((x): x is { interaction: typeof x.interaction; contact: ContactRow } => x.contact != null);
+  }, [interactions, contacts]);
 
   const awaitingReply = useMemo(
     () =>
@@ -94,7 +114,7 @@ export function TodayScreen() {
   const upcoming = useMemo(
     () =>
       interactions
-        .filter((i) => i.planned && i.date >= new Date().toISOString().slice(0, 10))
+        .filter((i) => i.planned && i.date >= new Date().toISOString())
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(0, 5)
         .map((i) => ({ interaction: i, contact: contacts.find((c) => c.id === i.contact_id) }))
@@ -116,6 +136,7 @@ export function TodayScreen() {
   const contactById = (id: string | null) => contacts.find((c) => c.id === id);
   const nothingToDo =
     dueReminders.length === 0 &&
+    toDebrief.length === 0 &&
     birthdays.length === 0 &&
     overdue.length === 0 &&
     awaitingReply.length === 0 &&
@@ -185,6 +206,16 @@ export function TodayScreen() {
                 </Card>
               );
             })}
+          </div>
+        </Section>
+      )}
+
+      {toDebrief.length > 0 && (
+        <Section title="How did it go?">
+          <div className="space-y-1.5">
+            {toDebrief.map(({ interaction, contact }) => (
+              <DebriefCard key={interaction.id} interaction={interaction} contact={contact} />
+            ))}
           </div>
         </Section>
       )}
@@ -375,5 +406,86 @@ export function TodayScreen() {
       )}
       </div>
     </div>
+  );
+}
+
+/** One past planned meeting: note how it went, or drop it if it never happened. */
+function DebriefCard(props: { interaction: InteractionRow; contact: ContactRow }) {
+  const { interaction, contact } = props;
+  const [open, setOpen] = useState(false);
+  const [summary, setSummary] = useState(interaction.summary ?? '');
+  const [notes, setNotes] = useState('');
+
+  return (
+    <Card>
+      <div className="flex items-start gap-3">
+        <Avatar contact={contact} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm">
+            {labelOf(INTERACTION_TYPES, interaction.type)} with {contactDisplayName(contact)}
+          </div>
+          <div className="text-2xs text-muted">
+            Planned for {formatDate(interaction.date)}
+            {interaction.summary ? ` · ${interaction.summary}` : ''}
+          </div>
+        </div>
+      </div>
+
+      {open ? (
+        <div className="mt-3 space-y-2">
+          <input
+            className={inputCls}
+            placeholder="What did you talk about?"
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+          />
+          <textarea
+            className={`${inputCls} min-h-16`}
+            placeholder="Anything to remember — promises become reminders from the log screen"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void resolvePlanned(interaction, {
+                  happened: true,
+                  summary: summary.trim() || null,
+                  notes: notes.trim() || null,
+                })
+              }
+              className="rounded-md bg-ink px-3 py-1.5 text-2xs font-medium text-page"
+            >
+              Save to their timeline
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded-md border border-line px-3 py-1.5 text-2xs"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-md bg-ink px-3 py-1.5 text-2xs font-medium text-page"
+          >
+            It happened
+          </button>
+          <button
+            type="button"
+            onClick={() => void resolvePlanned(interaction, { happened: false })}
+            className="rounded-md border border-line px-3 py-1.5 text-2xs"
+          >
+            Didn't happen
+          </button>
+        </div>
+      )}
+    </Card>
   );
 }

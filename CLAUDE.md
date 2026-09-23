@@ -57,6 +57,14 @@ matters. This file is about how to work in this repo, not a changelog.
   memory" and dates become remembrance. Everything stays editable.
 - Swap the top overlay with `replace()` from `lib/nav.tsx` rather than
   `pop()` then `push()` — the latter can leave both sheets mounted.
+- Delete a person with `deleteContact()`, never `softDelete('contact', …)`:
+  it cascades to their interactions, reminders, opportunities, value log and
+  connections, which otherwise surface as orphans.
+- Any write that bypasses `writeRow()` (bulk imports, restores) must call
+  `enqueueWrite()` itself, or it never reaches Supabase.
+- A new field on a row type needs its column in `supabase/migrations/0001_init.sql`
+  (plus an `add column if not exists` line) — `src/lib/schema.test.ts` fails
+  until it is there.
 
 ## Testing
 

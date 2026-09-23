@@ -4,11 +4,17 @@ import { TagInput } from '../../components/TagInput';
 import { getProfile, setProfile, getStrictLocal, setStrictLocal, type MyProfile } from '../../lib/settings';
 import { getSupabase, getSyncConfig, setSyncConfig } from '../../lib/supabase';
 import { startSync } from '../../lib/sync/start';
-import { exportBackup, exportContactsCsv, downloadBackup, importBackup } from '../../lib/backup';
+import {
+  downloadBackup,
+  eraseLocalData,
+  exportBackup,
+  exportContactsCsv,
+  importBackup,
+} from '../../lib/backup';
 import { buildFullWorkbook, downloadBlob } from '../../lib/export/workbook';
 import { importVcards } from '../../lib/vcard';
+import { importLinkedIn } from '../../lib/linkedin';
 import { useSyncStatus } from '../../lib/hooks';
-import { db } from '../../lib/db';
 import { seedDemoData } from '../../lib/demo';
 import {
   DEFAULT_NOTIFY,
@@ -21,7 +27,7 @@ import {
 } from '../../lib/notify';
 
 export function SettingsPanel() {
-  const [profile, setProfileState] = useState<MyProfile>({ name: '', city: '', interests: [] });
+  const [profile, setProfileState] = useState<MyProfile>({ name: '', city: '', interests: [], goals: [] });
   const [strict, setStrict] = useState(false);
   const [notify, setNotify] = useState<NotifySettings>(DEFAULT_NOTIFY);
   const [permission, setPermission] = useState(notificationPermission());
@@ -30,9 +36,11 @@ export function SettingsPanel() {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [excludePrivate, setExcludePrivate] = useState(false);
   const sync = useSyncStatus();
   const backupRef = useRef<HTMLInputElement>(null);
   const vcardRef = useRef<HTMLInputElement>(null);
+  const linkedinRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void getProfile().then(setProfileState);
@@ -287,13 +295,27 @@ export function SettingsPanel() {
             className="w-full"
             onClick={async () => {
               setStatus('Building spreadsheet…');
-              const blob = await buildFullWorkbook();
+              const blob = await buildFullWorkbook({ excludePrivate });
               downloadBlob(blob, `racine-${new Date().toISOString().slice(0, 10)}.xlsx`);
               setStatus('Spreadsheet downloaded.');
             }}
           >
             Export everything to Excel
           </PrimaryButton>
+          <label className="flex items-start gap-2.5 text-xs">
+            <input
+              type="checkbox"
+              checked={excludePrivate}
+              onChange={(e) => setExcludePrivate(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-black dark:accent-white"
+            />
+            <span>
+              Leave out people marked private or sensitive
+              <span className="mt-0.5 block text-2xs text-muted">
+                For a file you plan to share. Their interactions, reminders and links go too.
+              </span>
+            </span>
+          </label>
           <p className="text-2xs leading-relaxed text-muted">
             One workbook, one sheet per category: people, work and education, places, how you met,
             personal details, interactions, reminders, gifts, value exchanged, opportunities,
@@ -319,12 +341,34 @@ export function SettingsPanel() {
         <Card className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <GhostButton onClick={() => vcardRef.current?.click()}>Phone contacts (.vcf)</GhostButton>
+            <GhostButton onClick={() => linkedinRef.current?.click()}>
+              LinkedIn (Connections.csv)
+            </GhostButton>
             <GhostButton onClick={() => backupRef.current?.click()}>Restore backup</GhostButton>
           </div>
           <p className="text-2xs leading-relaxed text-muted">
-            Importing contacts never overwrites what you have written: people whose name already
-            exists are skipped, and imported ones are tagged so you can find them.
+            Importing never overwrites what you have written: people whose name already exists are
+            skipped (LinkedIn only adds their profile link), and imported ones are tagged so you can
+            find them. LinkedIn: Settings &amp; Privacy → Data privacy → Get a copy of your data →
+            Connections.
           </p>
+          <input
+            ref={linkedinRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const { added, linked, skipped } = await importLinkedIn(await file.text());
+              setStatus(
+                added + linked + skipped === 0
+                  ? 'That file does not look like a LinkedIn Connections export.'
+                  : `LinkedIn: added ${added}, linked ${linked} existing profile(s), skipped ${skipped}.`,
+              );
+              e.target.value = '';
+            }}
+          />
           <input
             ref={vcardRef}
             type="file"
@@ -371,16 +415,15 @@ export function SettingsPanel() {
             </GhostButton>
             <GhostButton
               onClick={async () => {
-                if (!window.confirm('Erase all local data on this device?')) return;
-                await Promise.all([
-                  db.contact.clear(),
-                  db.interaction.clear(),
-                  db.reminder.clear(),
-                  db.opportunity.clear(),
-                  db.connection.clear(),
-                  db.value_log.clear(),
-                  db.outbox.clear(),
-                ]);
+                if (
+                  !window.confirm(
+                    sync.configured
+                      ? "Erase this device's copy? Anything already synced comes back from the cloud on the next sync."
+                      : 'Erase all data on this device? This cannot be undone without a backup.',
+                  )
+                )
+                  return;
+                await eraseLocalData();
                 setStatus('Local data erased.');
               }}
             >

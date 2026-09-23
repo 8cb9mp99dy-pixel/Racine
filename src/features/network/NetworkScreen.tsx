@@ -25,11 +25,13 @@ import { timeAgo } from '../../lib/dates';
 import { PIPELINES } from '../../lib/labels';
 import { useNav } from '../../lib/nav';
 import { EventMode } from './EventMode';
+import { GoalsView } from './GoalsView';
 
-type View = 'pipeline' | 'graph' | 'intros' | 'gaps' | 'event';
+type View = 'pipeline' | 'goals' | 'graph' | 'intros' | 'gaps' | 'event';
 
 const VIEWS: [View, string][] = [
   ['pipeline', 'Pipeline'],
+  ['goals', 'Goals'],
   ['graph', 'Graph'],
   ['intros', 'Intros'],
   ['gaps', 'Gaps'],
@@ -312,6 +314,7 @@ export function NetworkScreen() {
         </div>
       )}
 
+      {view === 'goals' && <GoalsView />}
       {view === 'event' && <EventMode />}
     </div>
   );

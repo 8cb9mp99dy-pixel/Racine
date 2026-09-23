@@ -13,7 +13,7 @@ import {
   softDelete,
   updateContact,
 } from '../../lib/api';
-import type { ContactRow, Gift, OpportunityRow } from '../../lib/db';
+import type { ConnectionRow, ContactRow, Gift, OpportunityRow } from '../../lib/db';
 import { addDays, ageFromBirthday, daysAgo, formatDate, timeAgo, todayYmd } from '../../lib/dates';
 import {
   useConnections,
@@ -23,8 +23,10 @@ import {
   useOpportunities,
   useProfile,
   useReminders,
+  useTemplates,
   useValueLogs,
 } from '../../lib/hooks';
+import { fillTemplate } from '../../lib/logic/templates';
 import { contactStatus } from '../../lib/logic/status';
 import { activityIdeas, followUpSuggestions, reconnectPretexts } from '../../lib/logic/suggestions';
 import { computeReciprocity, warmthScore } from '../../lib/logic/warmth';
@@ -54,6 +56,15 @@ import {
   inputCls,
 } from '../../components/ui';
 
+const OPP_TYPES: [OpportunityRow['opp_type'], string][] = [
+  ['job', 'Job'],
+  ['mission', 'Mission'],
+  ['client', 'Client'],
+  ['partnership', 'Partnership'],
+  ['investment', 'Investment'],
+  ['advice', 'Advice'],
+];
+
 export function ContactDetail(props: { id: string }) {
   const { pop, push } = useNav();
   const contact = useContact(props.id);
@@ -69,6 +80,12 @@ export function ContactDetail(props: { id: string }) {
 
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [reminderDraft, setReminderDraft] = useState('');
+  const [reminderDue, setReminderDue] = useState(() => addDays(todayYmd(), 1));
+  const [reminderRepeat, setReminderRepeat] = useState(0);
+  const [oppType, setOppType] = useState<OpportunityRow['opp_type']>('job');
+  const [connectKind, setConnectKind] = useState<ConnectionRow['kind']>('know_each_other');
+  const [revealSensitive, setRevealSensitive] = useState(false);
+  const templates = useTemplates();
   const [giftDraft, setGiftDraft] = useState('');
   const [valueDraft, setValueDraft] = useState('');
   const [oppDraft, setOppDraft] = useState('');
@@ -82,6 +99,10 @@ export function ContactDetail(props: { id: string }) {
   const status = contactStatus(contact, last?.date ?? null);
   const warmth = warmthScore(contact, interactions, profile.interests);
   const reciprocity = computeReciprocity(past);
+  const sameCity =
+    !!profile.city.trim() &&
+    !!contact.city &&
+    contact.city.trim().toLowerCase() === profile.city.trim().toLowerCase();
   const sharedInterests = contact.interests.filter((i) =>
     profile.interests.some((mine) => mine.toLowerCase().trim() === i.toLowerCase().trim()),
   );
@@ -140,6 +161,16 @@ export function ContactDetail(props: { id: string }) {
   }
   if (contact.gift_notes) details.push(['Gift notes', contact.gift_notes]);
 
+  // "Sensitive" is the privacy level that actually changes what is on screen:
+  // the personal fields stay hidden until you ask for them, so the app can be
+  // open on a desk without showing someone's family situation to a passer-by.
+  const hidesSensitive = contact.privacy === 'sensitive';
+  const SENSITIVE_LABELS = new Set(['Family', 'Gift notes', 'Phone', 'Email']);
+  const visibleDetails =
+    hidesSensitive && !revealSensitive
+      ? details.filter(([label]) => !SENSITIVE_LABELS.has(label))
+      : details;
+
   const addGift = async (direction: Gift['direction']) => {
     if (!giftDraft.trim()) return;
     const gift: Gift = { direction, what: giftDraft.trim(), date: todayYmd() };
@@ -195,7 +226,9 @@ export function ContactDetail(props: { id: string }) {
         </Card>
       )}
 
-      {(contact.phone || contact.email) && !contact.deceased && (
+      {(contact.phone || contact.email) &&
+        !contact.deceased &&
+        (!hidesSensitive || revealSensitive) && (
         <div className="mb-4 flex flex-wrap gap-2">
           {contact.phone && (
             <a
@@ -317,14 +350,38 @@ export function ContactDetail(props: { id: string }) {
                 ))}
               </ul>
             </Card>
+            {templates.map((t) => {
+              const filled = fillTemplate(t.body, contact, last);
+              return (
+                <Card key={t.id}>
+                  <div className="text-2xs uppercase tracking-[0.1em] text-muted">{t.name}</div>
+                  <div className="mt-1.5 text-sm leading-relaxed">{filled.text}</div>
+                  <div className="mt-2 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard?.writeText(filled.text)}
+                      className="text-2xs text-muted underline"
+                    >
+                      Copy
+                    </button>
+                    {filled.missing.length > 0 && (
+                      <span className="text-2xs text-muted">
+                        Fill in: {filled.missing.join(', ')}
+                      </span>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         </Section>
       )}
 
-      {sharedInterests.length > 0 && (
+      {(sharedInterests.length > 0 || sameCity) && (
         <Section title="In common with you">
           <Card>
             <div className="flex flex-wrap gap-1">
+              {sameCity && <Chip label={`Both in ${contact.city}`} />}
               {sharedInterests.map((i) => (
                 <Chip key={i} label={i} />
               ))}
@@ -333,11 +390,28 @@ export function ContactDetail(props: { id: string }) {
         </Section>
       )}
 
-      {details.length > 0 && (
-        <Section title="Details">
+      {(details.length > 0 ||
+        contact.links.length > 0 ||
+        contact.interests.length > 0 ||
+        contact.tags.length > 0 ||
+        contact.notes) && (
+        <Section
+          title="Details"
+          action={
+            hidesSensitive ? (
+              <button
+                type="button"
+                onClick={() => setRevealSensitive((v) => !v)}
+                className="text-2xs text-muted underline"
+              >
+                {revealSensitive ? 'Hide sensitive details' : 'Show sensitive details'}
+              </button>
+            ) : undefined
+          }
+        >
           <Card>
             <dl className="space-y-2.5">
-              {details.map(([label, value]) => (
+              {visibleDetails.map(([label, value]) => (
                 <div key={label} className="flex gap-3 text-sm">
                   <dt className="w-24 shrink-0 text-2xs uppercase tracking-[0.08em] text-muted">
                     {label}
@@ -376,9 +450,15 @@ export function ContactDetail(props: { id: string }) {
                 ))}
               </div>
             )}
-            {contact.notes && (
+            {contact.notes && (!hidesSensitive || revealSensitive) && (
               <p className="mt-4 whitespace-pre-wrap border-t border-line pt-3 text-sm leading-relaxed text-muted">
                 {contact.notes}
+              </p>
+            )}
+            {hidesSensitive && !revealSensitive && (
+              <p className="mt-4 border-t border-line pt-3 text-2xs text-muted">
+                Notes, family, gift and contact details are hidden because this person is marked
+                sensitive.
               </p>
             )}
           </Card>
@@ -427,38 +507,69 @@ export function ContactDetail(props: { id: string }) {
                 >
                   Done
                 </button>
+                <button
+                  type="button"
+                  aria-label="Delete reminder"
+                  onClick={() => void softDelete('reminder', r.id)}
+                  className="px-1 text-2xs text-muted"
+                >
+                  Remove
+                </button>
               </div>
             </Card>
           ))}
-          <div className="flex gap-2">
+          <Card className="space-y-2">
             <input
               className={inputCls}
               placeholder="New reminder…"
               value={reminderDraft}
               onChange={(e) => setReminderDraft(e.target.value)}
             />
-            <button
-              type="button"
-              disabled={!reminderDraft.trim()}
-              onClick={async () => {
-                const isRitual = /every|chaque|tous les/i.test(reminderDraft);
-                await saveReminder(
-                  blankReminder({
-                    contact_id: contact.id,
-                    title: reminderDraft.trim(),
-                    kind: isRitual ? 'ritual' : 'manual',
-                    repeat_days: isRitual ? 7 : null,
-                    due_date: addDays(todayYmd(), isRitual ? 7 : 1),
-                  }),
-                  true,
-                );
-                setReminderDraft('');
-              }}
-              className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
-            >
-              Add
-            </button>
-          </div>
+            <div className="flex gap-2">
+              <input
+                type="date"
+                aria-label="Due date"
+                className={inputCls}
+                value={reminderDue}
+                onChange={(e) => e.target.value && setReminderDue(e.target.value)}
+              />
+              <select
+                aria-label="Repeat"
+                className={inputCls}
+                value={reminderRepeat}
+                onChange={(e) => setReminderRepeat(Number(e.target.value))}
+              >
+                <option value={0}>Once</option>
+                <option value={7}>Every week</option>
+                <option value={14}>Every 2 weeks</option>
+                <option value={30}>Every month</option>
+                <option value={90}>Every 3 months</option>
+                <option value={365}>Every year</option>
+              </select>
+              <button
+                type="button"
+                disabled={!reminderDraft.trim()}
+                onClick={async () => {
+                  await saveReminder(
+                    blankReminder({
+                      contact_id: contact.id,
+                      title: reminderDraft.trim(),
+                      kind: reminderRepeat > 0 ? 'ritual' : 'manual',
+                      repeat_days: reminderRepeat > 0 ? reminderRepeat : null,
+                      due_date: reminderDue,
+                    }),
+                    true,
+                  );
+                  setReminderDraft('');
+                  setReminderRepeat(0);
+                  setReminderDue(addDays(todayYmd(), 1));
+                }}
+                className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
+              >
+                Add
+              </button>
+            </div>
+          </Card>
         </div>
       </Section>
 
@@ -474,7 +585,21 @@ export function ContactDetail(props: { id: string }) {
                     </span>{' '}
                     {g.what}
                   </span>
-                  <span className="text-2xs text-muted">{formatDate(g.date)}</span>
+                  <span className="flex items-center gap-2 text-2xs text-muted">
+                    {formatDate(g.date)}
+                    <button
+                      type="button"
+                      aria-label="Remove gift"
+                      onClick={() =>
+                        void updateContact(contact.id, {
+                          gifts: contact.gifts.filter((_, j) => j !== i),
+                        })
+                      }
+                      className="underline"
+                    >
+                      Remove
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -566,9 +691,24 @@ export function ContactDetail(props: { id: string }) {
             <ul className="mb-3 space-y-2 text-sm">
               {opportunities.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 flex-1 truncate">
-                    {o.title} <span className="text-2xs text-muted">({o.opp_type})</span>
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{o.title}</span>
+                  <select
+                    aria-label="Opportunity type"
+                    className="rounded-md border border-line bg-transparent px-1.5 py-0.5 text-2xs"
+                    value={o.opp_type}
+                    onChange={(e) =>
+                      void saveOpportunity(
+                        { ...o, opp_type: e.target.value as OpportunityRow['opp_type'] },
+                        false,
+                      )
+                    }
+                  >
+                    {OPP_TYPES.map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
                   <select
                     className="rounded-md border border-line bg-transparent px-1.5 py-0.5 text-2xs"
                     value={o.status}
@@ -584,22 +724,45 @@ export function ContactDetail(props: { id: string }) {
                     <option value="won">won</option>
                     <option value="lost">lost</option>
                   </select>
+                  <button
+                    type="button"
+                    aria-label="Remove opportunity"
+                    onClick={() => void softDelete('opportunity', o.id)}
+                    className="text-2xs text-muted"
+                  >
+                    Remove
+                  </button>
                 </li>
               ))}
             </ul>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:flex-nowrap">
             <input
-              className={inputCls}
+              className={`${inputCls} basis-full sm:basis-auto`}
               placeholder="Job, mission, client…"
               value={oppDraft}
               onChange={(e) => setOppDraft(e.target.value)}
             />
+            <select
+              aria-label="New opportunity type"
+              className={`${inputCls} flex-1 sm:w-auto sm:flex-none`}
+              value={oppType}
+              onChange={(e) => setOppType(e.target.value as OpportunityRow['opp_type'])}
+            >
+              {OPP_TYPES.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               disabled={!oppDraft.trim()}
               onClick={async () => {
-                await saveOpportunity(blankOpportunity(contact.id, { title: oppDraft.trim() }), true);
+                await saveOpportunity(
+                  blankOpportunity(contact.id, { title: oppDraft.trim(), opp_type: oppType }),
+                  true,
+                );
                 setOppDraft('');
               }}
               className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"
@@ -639,31 +802,61 @@ export function ContactDetail(props: { id: string }) {
                         Intro follow-up
                       </button>
                     )}
+                    <button
+                      type="button"
+                      aria-label="Remove link"
+                      onClick={() => void softDelete('connection', cn.id)}
+                      className="text-2xs text-muted"
+                    >
+                      Remove
+                    </button>
                   </li>
                 );
               })}
             </ul>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:flex-nowrap">
             <select
-              className={inputCls}
+              className={`${inputCls} basis-full sm:basis-auto`}
               value={connectDraft}
               onChange={(e) => setConnectDraft(e.target.value)}
             >
               <option value="">Link to another person…</option>
               {contacts
-                .filter((c) => c.id !== contact.id)
+                .filter(
+                  (c) =>
+                    c.id !== contact.id &&
+                    !connections.some((cn) => cn.contact_a === c.id || cn.contact_b === c.id),
+                )
                 .map((c) => (
                   <option key={c.id} value={c.id}>
                     {contactDisplayName(c)}
                   </option>
                 ))}
             </select>
+            <select
+              aria-label="How they know each other"
+              className={`${inputCls} flex-1 sm:w-auto sm:flex-none`}
+              value={connectKind}
+              onChange={(e) => setConnectKind(e.target.value as ConnectionRow['kind'])}
+            >
+              <option value="know_each_other">Know each other</option>
+              <option value="colleagues">Colleagues</option>
+              <option value="family">Family</option>
+              <option value="introduced">I introduced them</option>
+            </select>
             <button
               type="button"
               disabled={!connectDraft}
               onClick={async () => {
-                await saveConnection(blankConnection(contact.id, connectDraft), true);
+                await saveConnection(
+                  blankConnection(contact.id, connectDraft, {
+                    kind: connectKind,
+                    intro_date: connectKind === 'introduced' ? todayYmd() : null,
+                  }),
+                  true,
+                );
+                setConnectKind('know_each_other');
                 setConnectDraft('');
               }}
               className="rounded-lg bg-ink px-4 text-sm text-page disabled:opacity-25"

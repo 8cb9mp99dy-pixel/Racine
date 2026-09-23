@@ -1,46 +1,13 @@
 import { useEffect, useState } from 'react';
 import { db } from '../../lib/db';
 import { Card, PrimaryButton, Section, inputCls } from '../../components/ui';
+import { DEFAULT_TEMPLATES, type Template } from '../../lib/logic/templates';
 
-export type Template = { id: string; name: string; body: string };
-
-const DEFAULTS: Template[] = [
-  {
-    id: 'thanks',
-    name: 'Thanks after meeting',
-    body: "Hi {name}, really enjoyed our chat at {place}. {topic} stuck with me — let's keep in touch!",
-  },
-  {
-    id: 'advice',
-    name: 'Asking for advice',
-    body: "Hi {name}, I'm looking into {topic} and your take would mean a lot. Would you have 20 minutes in the coming weeks?",
-  },
-  {
-    id: 'reconnect',
-    name: 'Reconnecting',
-    body: "Hey {name}! It's been way too long. I was thinking about {topic} the other day and thought of you — how have you been?",
-  },
-  {
-    id: 'event',
-    name: 'Post-event follow-up',
-    body: "Hi {name}, great meeting you at {place}. As promised, here's {topic}. Let me know what you think!",
-  },
-  {
-    id: 'collab',
-    name: 'Proposing a collaboration',
-    body: "Hi {name}, I've been working on {topic} and I think there could be something interesting to build together. Coffee sometime?",
-  },
-  {
-    id: 'intro',
-    name: 'Asking for a warm intro',
-    body: "Hey {name}, I saw you know {topic}. Would you feel comfortable introducing us? Happy to send a short blurb you can forward.",
-  },
-];
-
-const KEY = 'templates';
+export const TEMPLATES_KEY = 'templates';
+const KEY = TEMPLATES_KEY;
 
 export function Templates() {
-  const [templates, setTemplates] = useState<Template[]>(DEFAULTS);
+  const [templates, setTemplates] = useState<Template[]>(DEFAULT_TEMPLATES);
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,8 +30,8 @@ export function Templates() {
   return (
     <Section title="Message templates">
       <p className="mb-2.5 px-0.5 text-2xs leading-relaxed text-muted">
-        Placeholders: {'{name}'}, {'{place}'}, {'{topic}'}. Edit freely — they are saved on this
-        device.
+        Placeholders: {'{name}'}, {'{place}'}, {'{topic}'}, {'{company}'}, {'{city}'}. On
+        someone's profile, Ideas shows each template already filled in for them.
       </p>
       <div className="space-y-2">
         {templates.map((t, i) => (

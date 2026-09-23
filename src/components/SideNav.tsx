@@ -15,6 +15,7 @@ export function SideNav(props: {
   tab: Tab;
   onChange: (tab: Tab) => void;
   onAdd: () => void;
+  onSearch: () => void;
   count: number;
 }) {
   return (
@@ -26,7 +27,17 @@ export function SideNav(props: {
         </div>
       </div>
 
-      <nav className="mt-7 flex flex-col gap-0.5">
+      <button
+        type="button"
+        onClick={props.onSearch}
+        className="mt-5 flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-xs text-muted transition-colors hover:bg-soft"
+      >
+        <Icon name="search" size={14} />
+        <span className="flex-1">Search</span>
+        <kbd className="rounded border border-line px-1 text-2xs">⌘K</kbd>
+      </button>
+
+      <nav className="mt-4 flex flex-col gap-0.5">
         {ITEMS.map((item) => {
           const active = props.tab === item.id;
           return (

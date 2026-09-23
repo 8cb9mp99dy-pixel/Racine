@@ -25,7 +25,9 @@ import { STATUS_LABELS } from '../../components/ui';
  * (status, warmth, days since contact) travel with it so the file is
  * useful on its own, outside the app.
  */
-export async function buildFullWorkbook(): Promise<Blob> {
+export async function buildFullWorkbook(
+  options: { excludePrivate?: boolean } = {},
+): Promise<Blob> {
   const [contactsRaw, interactions, reminders, opportunities, connections, valueLogs, profile] =
     await Promise.all([
       db.contact.toArray(),
@@ -37,8 +39,12 @@ export async function buildFullWorkbook(): Promise<Blob> {
       getProfile(),
     ]);
 
-  const contacts = contactsRaw.filter((c) => !c.deleted).map(withContactDefaults);
-  const liveInteractions = interactions.filter((i) => !i.deleted);
+  const all = contactsRaw.filter((c) => !c.deleted).map(withContactDefaults);
+  // Leaving someone out removes them everywhere: their rows in every other
+  // sheet are dropped below through the `kept` id set, not just renamed.
+  const contacts = options.excludePrivate ? all.filter((c) => c.privacy === 'normal') : all;
+  const kept = new Set(contacts.map((c) => c.id));
+  const liveInteractions = interactions.filter((i) => !i.deleted && kept.has(i.contact_id));
   const nameById = new Map(
     contacts.map((c) => [c.id, [c.first_name, c.last_name].filter(Boolean).join(' ')]),
   );
@@ -181,7 +187,7 @@ export async function buildFullWorkbook(): Promise<Blob> {
     name: 'Reminders',
     columns: ['Due date', 'Name', 'Title', 'Kind', 'Repeats every (days)', 'Done', 'Completed on', 'Detected from'],
     rows: reminders
-      .filter((r) => !r.deleted)
+      .filter((r) => !r.deleted && (!r.contact_id || kept.has(r.contact_id)))
       .sort((a, b) => a.due_date.localeCompare(b.due_date))
       .map((r) => [
         r.due_date,
@@ -213,7 +219,7 @@ export async function buildFullWorkbook(): Promise<Blob> {
     name: 'Value exchanged',
     columns: ['Date', 'Name', 'Direction', 'What'],
     rows: valueLogs
-      .filter((v) => !v.deleted)
+      .filter((v) => !v.deleted && kept.has(v.contact_id))
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((v) => [v.date, name(v.contact_id), v.direction === 'given' ? 'Given' : 'Received', v.what]),
   };
@@ -222,7 +228,7 @@ export async function buildFullWorkbook(): Promise<Blob> {
     name: 'Opportunities',
     columns: ['Name', 'Title', 'Type', 'Status', 'Notes', 'Created'],
     rows: opportunities
-      .filter((o) => !o.deleted)
+      .filter((o) => !o.deleted && kept.has(o.contact_id))
       .map((o) => [
         name(o.contact_id),
         o.title,
@@ -237,7 +243,7 @@ export async function buildFullWorkbook(): Promise<Blob> {
     name: 'Connections',
     columns: ['Person A', 'Person B', 'Relationship', 'Intro made on', 'Followed up', 'Notes'],
     rows: connections
-      .filter((c) => !c.deleted)
+      .filter((c) => !c.deleted && kept.has(c.contact_a) && kept.has(c.contact_b))
       .map((c) => [
         name(c.contact_a),
         name(c.contact_b),
@@ -277,9 +283,19 @@ export async function buildFullWorkbook(): Promise<Blob> {
       ['Acquaintances', contacts.filter((c) => c.circle === 'acquaintances').length],
       ['Remembered (deceased)', contacts.filter((c) => c.deceased).length],
       ['Interactions logged', liveInteractions.length],
-      ['Open reminders', reminders.filter((r) => !r.deleted && !r.done).length],
-      ['Opportunities', opportunities.filter((o) => !o.deleted).length],
-      ['Connections mapped', connections.filter((c) => !c.deleted).length],
+      [
+        'Open reminders',
+        reminders.filter(
+          (r) => !r.deleted && !r.done && (!r.contact_id || kept.has(r.contact_id)),
+        ).length,
+      ],
+      ['Opportunities', opportunities.filter((o) => !o.deleted && kept.has(o.contact_id)).length],
+      [
+        'Connections mapped',
+        connections.filter((c) => !c.deleted && kept.has(c.contact_a) && kept.has(c.contact_b))
+          .length,
+      ],
+      ['Private and sensitive left out', options.excludePrivate ? all.length - contacts.length : 0],
       ['Countries', new Set(contacts.map((c) => c.country).filter(Boolean)).size],
       ['Cities', new Set(contacts.map((c) => c.city).filter(Boolean)).size],
     ],

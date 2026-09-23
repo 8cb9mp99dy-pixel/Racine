@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { CommandPalette } from './components/CommandPalette';
 import { BottomTabBar, type Tab } from './components/BottomTabBar';
 import { SideNav } from './components/SideNav';
 import { NavProvider, useNav } from './lib/nav';
@@ -38,8 +39,21 @@ function Overlays() {
 
 function Shell() {
   const [tab, setTab] = useState<Tab>('map');
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const contacts = useContacts();
   const { push } = useNav();
+
+  // ⌘K / Ctrl+K opens the palette from anywhere, even over an open sheet.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div className="min-h-screen lg:flex">
@@ -47,6 +61,7 @@ function Shell() {
         tab={tab}
         onChange={setTab}
         onAdd={() => push({ kind: 'capture' })}
+        onSearch={() => setPaletteOpen(true)}
         count={contacts.length}
       />
 
@@ -66,6 +81,11 @@ function Shell() {
 
       <BottomTabBar tab={tab} onChange={setTab} />
       <Overlays />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={setTab}
+      />
     </div>
   );
 }

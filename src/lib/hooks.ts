@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, withContactDefaults, type ContactRow, type InteractionRow } from './db';
 import { getProfile, getStrictLocal, type MyProfile } from './settings';
+import { DEFAULT_TEMPLATES, type Template } from './logic/templates';
 import { getSyncConfig } from './supabase';
 import { useEffect, useState } from 'react';
 
@@ -83,7 +84,7 @@ export function useLastInteractionMap(): Map<string, InteractionRow> {
 
 export function useProfile(): MyProfile {
   return (
-    useLiveQuery(async () => getProfile(), []) ?? { name: '', city: '', interests: [] }
+    useLiveQuery(async () => getProfile(), []) ?? { name: '', city: '', interests: [], goals: [] }
   );
 }
 
@@ -105,4 +106,19 @@ export function useSyncStatus(): { configured: boolean; pending: number; online:
     };
   }, []);
   return { configured: getSyncConfig() != null, pending, online };
+}
+
+/** Message templates, as edited in Review → Templates (defaults until then). */
+export function useTemplates(): Template[] {
+  return (
+    useLiveQuery(async () => {
+      const row = await db.meta.get('templates');
+      if (!row) return DEFAULT_TEMPLATES;
+      try {
+        return JSON.parse(row.value) as Template[];
+      } catch {
+        return DEFAULT_TEMPLATES;
+      }
+    }, []) ?? DEFAULT_TEMPLATES
+  );
 }

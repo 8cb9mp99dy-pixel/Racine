@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { ContactRow } from '../lib/db';
 import type { ContactStatus } from '../lib/logic/status';
 import { Icon } from './Icon';
@@ -118,6 +118,35 @@ export function EmptyState(props: { title: string; hint?: string }) {
   );
 }
 
+/**
+ * Escape closes the topmost open sheet only. Sheets come from two places —
+ * the nav overlay stack and local pickers such as the location picker — so
+ * the order is tracked here, by mount order, rather than in the nav stack.
+ */
+const sheetStack: { current: () => void }[] = [];
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || sheetStack.length === 0) return;
+    // A native <select> or date picker handles its own Escape first.
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    sheetStack[sheetStack.length - 1].current();
+  });
+}
+
+function useEscapeToClose(onClose: () => void): void {
+  const handler = useRef(onClose);
+  handler.current = onClose;
+  useEffect(() => {
+    sheetStack.push(handler);
+    return () => {
+      const index = sheetStack.lastIndexOf(handler);
+      if (index >= 0) sheetStack.splice(index, 1);
+    };
+  }, []);
+}
+
 /** Full-screen sheet used for detail views, forms and flows. */
 export function Sheet(props: {
   title: string;
@@ -129,6 +158,7 @@ export function Sheet(props: {
   elevated?: boolean;
   children: ReactNode;
 }) {
+  useEscapeToClose(props.onClose);
   return (
     // Full-screen on a phone; a centred panel over a dimmed page on desktop.
     <div

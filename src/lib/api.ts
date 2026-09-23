@@ -178,3 +178,54 @@ export async function softDelete(table: SyncedTableName, id: string): Promise<vo
   if (!row) return;
   await writeRow(table, { ...row, deleted: true, updated_at: nowIso() }, 'delete');
 }
+
+/**
+ * Deleting a person takes everything that only makes sense with them: their
+ * interactions, reminders, opportunities, value log and connections. Left
+ * behind, those rows surfaced as nameless reminders in Today and as live
+ * interactions pointing at nobody.
+ */
+export async function deleteContact(id: string): Promise<void> {
+  const [interactions, reminders, opportunities, valueLogs, connectionsA, connectionsB] =
+    await Promise.all([
+      db.interaction.where('contact_id').equals(id).toArray(),
+      db.reminder.where('contact_id').equals(id).toArray(),
+      db.opportunity.where('contact_id').equals(id).toArray(),
+      db.value_log.where('contact_id').equals(id).toArray(),
+      db.connection.where('contact_a').equals(id).toArray(),
+      db.connection.where('contact_b').equals(id).toArray(),
+    ]);
+  const live = <T extends { deleted: boolean }>(rows: T[]) => rows.filter((r) => !r.deleted);
+  for (const r of live(interactions)) await softDelete('interaction', r.id);
+  for (const r of live(reminders)) await softDelete('reminder', r.id);
+  for (const r of live(opportunities)) await softDelete('opportunity', r.id);
+  for (const r of live(valueLogs)) await softDelete('value_log', r.id);
+  for (const r of live([...connectionsA, ...connectionsB])) await softDelete('connection', r.id);
+  await softDelete('contact', id);
+}
+
+/**
+ * A planned meeting whose date has passed becomes a real interaction once
+ * you say how it went; if it did not happen, it is simply removed.
+ */
+export async function resolvePlanned(
+  row: InteractionRow,
+  outcome: { happened: true; notes?: string | null; summary?: string | null } | { happened: false },
+): Promise<void> {
+  if (!outcome.happened) {
+    await softDelete('interaction', row.id);
+    return;
+  }
+  await saveInteraction(
+    {
+      ...row,
+      planned: false,
+      summary: outcome.summary ?? row.summary,
+      notes: outcome.notes ?? row.notes,
+    },
+    false,
+  );
+  if (outcome.summary?.trim()) {
+    await updateContact(row.contact_id, { last_topic: outcome.summary.trim() });
+  }
+}

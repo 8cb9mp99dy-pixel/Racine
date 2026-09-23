@@ -1,5 +1,7 @@
 import { db } from './db';
 import { SYNCED_TABLES } from './sync/types';
+import { enqueueWrite } from './sync/outbox';
+import { flushOnce } from './sync/flush';
 
 export type Backup = {
   app: 'racine';
@@ -34,7 +36,12 @@ export function downloadBackup(backup: Backup): void {
   URL.revokeObjectURL(url);
 }
 
-/** Merge-import: rows win by updated_at, so restoring never loses newer local edits. */
+/**
+ * Merge-import: rows win by updated_at, so restoring never loses newer local
+ * edits. Every row that lands is also queued in the outbox — written straight
+ * to IndexedDB, a restore used to stay on this device forever and never
+ * reach the cloud copy.
+ */
 export async function importBackup(raw: string): Promise<{ imported: number }> {
   const backup = JSON.parse(raw) as Backup;
   if (backup.app !== 'racine') throw new Error('Not a Racine backup file');
@@ -45,6 +52,12 @@ export async function importBackup(raw: string): Promise<{ imported: number }> {
       const existing = (await db.table(table).get(row.id)) as { updated_at: string } | undefined;
       if (!existing || existing.updated_at < row.updated_at) {
         await db.table(table).put(row);
+        await enqueueWrite({
+          table_name: table,
+          row_id: row.id,
+          operation: 'update',
+          payload: row as unknown as Record<string, unknown>,
+        });
         imported += 1;
       }
     }
@@ -54,7 +67,22 @@ export async function importBackup(raw: string): Promise<{ imported: number }> {
     if (row.key.startsWith('last_sync:')) continue;
     await db.meta.put(row);
   }
+  void flushOnce();
   return { imported };
+}
+
+/**
+ * Wipe this device's copy. Sync watermarks go too: keeping them would tell
+ * the next pull "you already have everything", and a device that was
+ * erased would never get its cloud data back.
+ */
+export async function eraseLocalData(): Promise<void> {
+  await Promise.all([
+    ...SYNCED_TABLES.map((table) => db.table(table).clear()),
+    db.outbox.clear(),
+  ]);
+  const watermarks = (await db.meta.toArray()).filter((m) => m.key.startsWith('last_sync:'));
+  await db.meta.bulkDelete(watermarks.map((m) => m.key));
 }
 
 /** CSV of the contact list — for spreadsheets and other tools. */

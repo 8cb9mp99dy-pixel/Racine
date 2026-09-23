@@ -8,7 +8,7 @@ import {
   missingFields,
   type MissingField,
 } from '../../lib/logic/quality';
-import { softDelete } from '../../lib/api';
+import { deleteContact } from '../../lib/api';
 import { useNav } from '../../lib/nav';
 
 const FIELDS: MissingField[] = [
@@ -120,7 +120,7 @@ export function DataQuality() {
                             `Delete ${contactDisplayName(c)}? Merge anything you want to keep first.`,
                           )
                         ) {
-                          void softDelete('contact', c.id);
+                          void deleteContact(c.id);
                         }
                       }}
                       className="text-2xs text-muted"

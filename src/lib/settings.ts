@@ -7,18 +7,22 @@ export type MyProfile = {
   name: string;
   city: string;
   interests: string[];
+  /** What I want my network to help with: "Find a mentor", "Explore fintech"… */
+  goals: string[];
 };
+
+const EMPTY_PROFILE: MyProfile = { name: '', city: '', interests: [], goals: [] };
 
 const PROFILE_KEY = 'profile';
 const STRICT_LOCAL_KEY = 'strict_local';
 
 export async function getProfile(): Promise<MyProfile> {
   const row = await db.meta.get(PROFILE_KEY);
-  if (!row) return { name: '', city: '', interests: [] };
+  if (!row) return EMPTY_PROFILE;
   try {
-    return { name: '', city: '', interests: [], ...JSON.parse(row.value) };
+    return { ...EMPTY_PROFILE, ...JSON.parse(row.value) };
   } catch {
-    return { name: '', city: '', interests: [] };
+    return EMPTY_PROFILE;
   }
 }
 

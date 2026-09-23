@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { blankContact, saveContact, softDelete } from '../../lib/api';
+import { blankContact, deleteContact, saveContact } from '../../lib/api';
 import {
   type ContactRow,
   type Circle,
@@ -76,7 +76,7 @@ export function ContactForm(props: { id?: string }) {
   const remove = async () => {
     if (!props.id) return;
     if (!window.confirm('Delete this person? This can be undone only from a backup.')) return;
-    await softDelete('contact', props.id);
+    await deleteContact(props.id);
     pop();
     pop(); // also close the detail view underneath
   };

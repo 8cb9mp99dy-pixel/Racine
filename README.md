@@ -30,9 +30,9 @@ npm run build # production build into dist/
 | Tab | What it holds |
 | --- | --- |
 | **Globe** | The home screen: a slowly rotating globe (or flat map) drawn straight onto the page, showing everyone you know by city and hometown. Switch between individual **pins** and a **heatmap** of where your network is concentrated. |
-| **Today** | Reminders due, birthdays, who to reach out to this week with a suggested opener, conversations awaiting a reply, upcoming meetups, and one rotating "have you seen X lately?" question. |
+| **Today** | Reminders due, meetings that just happened ("how did it go?"), birthdays, who to reach out to this week with a suggested opener, conversations awaiting a reply, upcoming meetups, and one rotating "have you seen X lately?" question. |
 | **People** | The full list with status dots and warmth scores, semantic-ish search ("fintech Berlin"), circle/status filters, and the quick-capture flow. |
-| **Network** | Pipeline (met → follow up → in discussion → opportunity → established), force-directed network graph with warm-intro paths, intro suggestions, network gaps, and event mode (target list before, triage after). |
+| **Network** | Pipeline (met → follow up → in discussion → opportunity → established), goals (what you want your network to help with, and who can), force-directed network graph with warm-intro paths, intro suggestions, network gaps, and event mode (target list before, triage after). |
 | **Review** | Monthly stats without guilt, network-growth curve, new-people and interaction charts, a 52-week activity strip, relationship health and follow-up rings, circle and interaction splits, profile completeness with duplicate detection, message templates, and settings. |
 
 ## How the data works
@@ -52,6 +52,15 @@ npm run build # production build into dist/
   imported from a `.vcf` file without ever overwriting what you wrote.
 - **Reminders**: opt-in system notifications when someone slips past their
   rhythm, with a grace period and a quiet window you set in Settings.
+- **Privacy levels mean something**: a *sensitive* person's notes, family,
+  gift and contact details stay hidden until you reveal them; *private* and
+  *sensitive* people are never named in a notification (only counted), and
+  the Excel export can leave them out entirely.
+- **Imports**: phone contacts (`.vcf`) and LinkedIn (`Connections.csv`).
+  Neither ever overwrites what you wrote; LinkedIn only adds the profile link
+  to people you already have.
+- **On a Mac**: ⌘K searches people and actions from anywhere; Escape closes
+  the topmost panel.
 - **Places the city list does not know**: when the search finds no match, drop
   the point on the globe or the flat map yourself. Racine keeps your name for
   it and borrows the country from the nearest known place, so the map and the
