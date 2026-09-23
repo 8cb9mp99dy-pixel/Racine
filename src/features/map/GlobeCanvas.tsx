@@ -23,6 +23,15 @@ const world = feature(
 
 const graticule = geoGraticule10();
 
+/**
+ * Radius of the drawn sphere. Clamped: a pane still being laid out can
+ * measure zero, and canvas throws on a negative radius — which used to take
+ * the whole app down with it.
+ */
+function sphereRadius(w: number, h: number, zoom: number): number {
+  return Math.max(1, (Math.min(w, h) / 2 - 6) * zoom);
+}
+
 type Palette = {
   ocean: string;
   land: string;
@@ -116,6 +125,8 @@ export function GlobeCanvas(props: {
     const el = canvasRef.current?.parentElement;
     if (!el) return;
     const resize = () => {
+      // A container mid-layout reports 0; keep the last good size instead.
+      if (el.clientWidth <= 0) return;
       const desktop = window.innerWidth >= 1024;
       if (props.fill && desktop && el.clientHeight > 0) {
         // The pane already has the right height; just occupy it.
@@ -163,13 +174,13 @@ export function GlobeCanvas(props: {
     if (props.mode === 'globe') {
       return geoOrthographic()
         .translate([w / 2, h / 2])
-        .scale((Math.min(w, h) / 2 - 6) * zoom)
+        .scale(sphereRadius(w, h, zoom))
         .rotate([rotation[0], rotation[1]])
         .clipAngle(90);
     }
     return geoNaturalEarth1()
       .translate([w / 2 + rotation[0] * 2 * zoom, h / 2 + rotation[1] * 2 * zoom])
-      .scale((w / 6.1) * zoom);
+      .scale(Math.max(1, (w / 6.1) * zoom));
   }, [props.mode, size, rotation, zoom]);
 
   useEffect(() => {
@@ -180,6 +191,7 @@ export function GlobeCanvas(props: {
     canvas.height = size.h * dpr;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    if (size.w < 24 || size.h < 24) return;
     ctx.save();
     ctx.scale(dpr, dpr);
 
@@ -187,7 +199,7 @@ export function GlobeCanvas(props: {
     const path = geoPath(projection, ctx);
     const cx = size.w / 2;
     const cy = size.h / 2;
-    const radius = (Math.min(size.w, size.h) / 2 - 6) * zoom;
+    const radius = sphereRadius(size.w, size.h, zoom);
 
     ctx.clearRect(0, 0, size.w, size.h);
 
@@ -360,7 +372,7 @@ export function GlobeCanvas(props: {
           if (props.onPick) {
             // Outside the disc there is no globe to place a point on.
             if (props.mode === 'globe') {
-              const radius = (Math.min(size.w, size.h) / 2 - 6) * zoom;
+              const radius = sphereRadius(size.w, size.h, zoom);
               if (Math.hypot(x - size.w / 2, y - size.h / 2) > radius) return;
             }
             const inverted = projection.invert?.([x, y]);
