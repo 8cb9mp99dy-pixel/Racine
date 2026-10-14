@@ -21,6 +21,7 @@ import { contactStatus } from '../../lib/logic/status';
 import { INTERACTION_TYPES, labelOf } from '../../lib/labels';
 import type { InteractionType } from '../../lib/db';
 import { useNav } from '../../lib/nav';
+import { localMonthKey, todayYmd } from '../../lib/dates';
 import { DataQuality } from './DataQuality';
 import { SettingsPanel } from './SettingsPanel';
 import { Templates } from './Templates';
@@ -57,7 +58,7 @@ export function ReviewScreen() {
   }, [contacts]);
 
   const thisMonth = interactions.filter(
-    (i) => !i.planned && i.date.slice(0, 7) === new Date().toISOString().slice(0, 7),
+    (i) => !i.planned && localMonthKey(i.date) === todayYmd().slice(0, 7),
   );
   const wantedToSee = living.filter((c) => c.goal_type === 'see_again' || c.to_meet_again);
   const drifting = living.filter(

@@ -72,3 +72,20 @@ export function ageFromBirthday(birthday: string): number | null {
   if (!passed) age -= 1;
   return age;
 }
+
+/**
+ * Value for an <input type="datetime-local">, which wants local wall-clock
+ * time. Slicing an ISO string gives UTC instead — two hours off in Paris in
+ * summer, and every edit then saved the wrong time.
+ */
+export function toLocalInputValue(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${toYmd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** "YYYY-MM" in local time, for an ISO datetime or a plain YYYY-MM-DD date. */
+export function localMonthKey(isoOrYmd: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrYmd)) return isoOrYmd.slice(0, 7);
+  return toYmd(new Date(isoOrYmd)).slice(0, 7);
+}

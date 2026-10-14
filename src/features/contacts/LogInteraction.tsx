@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { blankInteraction, blankReminder, saveInteraction, saveReminder, updateContact } from '../../lib/api';
 import { db, type InteractionRow, type InteractionType } from '../../lib/db';
-import { addDays, todayYmd } from '../../lib/dates';
+import { addDays, toLocalInputValue, todayYmd } from '../../lib/dates';
 import { detectPromises } from '../../lib/logic/promises';
 import { INTERACTION_TYPES } from '../../lib/labels';
 import { useNav } from '../../lib/nav';
@@ -63,7 +63,7 @@ export function LogInteraction(props: { contactId: string }) {
           <input
             type="datetime-local"
             className={inputCls}
-            value={row.date.slice(0, 16)}
+            value={toLocalInputValue(row.date)}
             onChange={(e) => e.target.value && patch({ date: new Date(e.target.value).toISOString() })}
           />
         </Field>

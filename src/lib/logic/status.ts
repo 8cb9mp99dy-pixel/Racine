@@ -72,3 +72,28 @@ export function daysOverdue(
   if (contact.deceased) return -Infinity;
   return daysSinceTouch(contact, lastInteractionIso, now) - effectiveFrequencyDays(contact);
 }
+
+/** Tags the importers put on people they bring in (vCard, LinkedIn). */
+export const IMPORT_TAGS = ['imported', 'linkedin'];
+
+/**
+ * An imported contact you have never logged anything with. A LinkedIn export
+ * dates everyone by when you connected, often years ago, so without this
+ * rule a single import would put hundreds of near-strangers at the top of
+ * Today and into every notification. They start being nudged about the
+ * moment you log a first interaction.
+ */
+export function isDormantImport(contact: ContactRow, lastInteractionIso: string | null): boolean {
+  return lastInteractionIso == null && contact.tags.some((t) => IMPORT_TAGS.includes(t));
+}
+
+/** Whether the app should ever suggest reaching out to this person now. */
+export function shouldNudge(
+  contact: ContactRow,
+  lastInteractionIso: string | null,
+  graceDays = 0,
+  now = new Date(),
+): boolean {
+  if (contact.deceased || isDormantImport(contact, lastInteractionIso)) return false;
+  return daysOverdue(contact, lastInteractionIso, now) > graceDays;
+}

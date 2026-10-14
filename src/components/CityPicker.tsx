@@ -60,8 +60,10 @@ export function CityPicker(props: {
           setTimeout(() => setOpen(false), 200);
           const q = query.trim();
           if (q && q !== props.value.city) {
-            // Keep free text even without a dataset match.
-            props.onChange({ ...props.value, city: q });
+            // Keep free text even without a dataset match — but drop the old
+            // coordinates: retyping "Lyon" over "Paris" used to leave the pin
+            // (and the country) in Paris.
+            props.onChange({ city: q, country: null, lat: null, lng: null });
           }
         }}
       />

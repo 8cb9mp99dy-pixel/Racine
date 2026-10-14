@@ -53,8 +53,11 @@ export function warmthScore(
   const shared = contact.interests.filter((s) => mine.has(s.toLowerCase().trim())).length;
   const affinity = Math.min(shared, 3) / 3 * 15;
 
+  // Balance only means something once there has been an exchange: with no
+  // interactions it is 0, which used to read as "perfectly balanced" and gave
+  // a stranger 15 points of warmth.
   const { balance } = computeReciprocity(past);
-  const reciprocity = (1 - Math.abs(balance)) * 15;
+  const reciprocity = past.length > 0 ? (1 - Math.abs(balance)) * 15 : 0;
 
   return Math.round(recency + frequency + affinity + reciprocity);
 }

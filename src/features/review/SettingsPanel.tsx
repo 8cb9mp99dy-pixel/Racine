@@ -14,6 +14,7 @@ import {
 import { buildFullWorkbook, downloadBlob } from '../../lib/export/workbook';
 import { importVcards } from '../../lib/vcard';
 import { importLinkedIn } from '../../lib/linkedin';
+import { todayYmd } from '../../lib/dates';
 import { useSyncStatus } from '../../lib/hooks';
 import { seedDemoData } from '../../lib/demo';
 import {
@@ -197,7 +198,12 @@ export function SettingsPanel() {
               onChange={async (e) => {
                 setStrict(e.target.checked);
                 await setStrictLocal(e.target.checked);
-                if (e.target.checked) setSyncConfig(null);
+                if (e.target.checked) {
+                  setSyncConfig(null);
+                  // Stop the running pull/flush timers and the realtime channel
+                  // now, not at the next reload.
+                  startSync();
+                }
               }}
               className="mt-0.5 h-4 w-4 accent-black dark:accent-white"
             />
@@ -239,6 +245,7 @@ export function SettingsPanel() {
                 <GhostButton
                   onClick={() => {
                     setSyncConfig(null);
+                    startSync();
                     setUrl('');
                     setAnonKey('');
                     setStatus('Sync disconnected — data stays local.');
@@ -296,7 +303,7 @@ export function SettingsPanel() {
             onClick={async () => {
               setStatus('Building spreadsheet…');
               const blob = await buildFullWorkbook({ excludePrivate });
-              downloadBlob(blob, `racine-${new Date().toISOString().slice(0, 10)}.xlsx`);
+              downloadBlob(blob, `racine-${todayYmd()}.xlsx`);
               setStatus('Spreadsheet downloaded.');
             }}
           >

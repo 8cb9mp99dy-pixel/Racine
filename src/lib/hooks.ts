@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, withContactDefaults, type ContactRow, type InteractionRow } from './db';
 import { getProfile, getStrictLocal, type MyProfile } from './settings';
 import { DEFAULT_TEMPLATES, type Template } from './logic/templates';
-import { getSyncConfig } from './supabase';
+import { getSupabase, getSyncConfig } from './supabase';
 import { useEffect, useState } from 'react';
 
 export function useContacts(): ContactRow[] {
@@ -92,9 +92,20 @@ export function useStrictLocal(): boolean {
   return useLiveQuery(async () => getStrictLocal(), []) ?? false;
 }
 
-export function useSyncStatus(): { configured: boolean; pending: number; online: boolean } {
+export type SyncStatus = {
+  configured: boolean;
+  /** Configured but no session yet: nothing can sync until sign-in. */
+  signedIn: boolean;
+  pending: number;
+  online: boolean;
+};
+
+export function useSyncStatus(): SyncStatus {
   const pending = useLiveQuery(async () => db.outbox.count(), []) ?? 0;
   const [online, setOnline] = useState(navigator.onLine);
+  const [signedIn, setSignedIn] = useState(false);
+  const configured = getSyncConfig() != null;
+
   useEffect(() => {
     const up = () => setOnline(true);
     const down = () => setOnline(false);
@@ -105,7 +116,21 @@ export function useSyncStatus(): { configured: boolean; pending: number; online:
       window.removeEventListener('offline', down);
     };
   }, []);
-  return { configured: getSyncConfig() != null, pending, online };
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) {
+      setSignedIn(false);
+      return;
+    }
+    void supabase.auth.getSession().then(({ data }) => setSignedIn(data.session != null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) =>
+      setSignedIn(session != null),
+    );
+    return () => data.subscription.unsubscribe();
+  }, [configured]);
+
+  return { configured, signedIn, pending, online };
 }
 
 /** Message templates, as edited in Review → Templates (defaults until then). */

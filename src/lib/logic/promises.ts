@@ -14,10 +14,12 @@ const PATTERNS: RegExp[] = [
   // French (notes may be written in either language)
   /\bil faut que je\b/i,
   /\bje dois\b/i,
-  /\bpenser [aà]\b/i,
+  // `\b` is an ASCII word boundary and never fires next to "à", so the
+  // accented phrases spell their boundaries out with Unicode letter classes.
+  /(?:^|[^\p{L}])penser [aà](?![\p{L}])/iu,
   /\bje lui ai promis\b/i,
   /\bne pas oublier\b/i,
-  /\b[aà] faire\s*:/i,
+  /(?:^|[^\p{L}])[aà] faire\s*:/iu,
   /\blui envoyer\b/i,
 ];
 

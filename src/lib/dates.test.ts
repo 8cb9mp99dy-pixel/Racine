@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, ageFromBirthday, daysUntilBirthday, timeAgo } from './dates';
+import {
+  addDays,
+  ageFromBirthday,
+  daysUntilBirthday,
+  localMonthKey,
+  timeAgo,
+  toLocalInputValue,
+} from './dates';
 
 describe('daysUntilBirthday', () => {
   const from = new Date(2024, 5, 1); // 1 June 2024
@@ -46,5 +53,27 @@ describe('timeAgo', () => {
     expect(timeAgo(days(1))).toBe('yesterday');
     expect(timeAgo(days(5))).toBe('5 days ago');
     expect(timeAgo(days(70))).toBe('2 months ago');
+  });
+});
+
+describe('toLocalInputValue', () => {
+  it('shows local wall-clock time, not UTC', () => {
+    const local = new Date(2026, 6, 14, 9, 5); // 14 Jul 2026, 09:05 local
+    expect(toLocalInputValue(local.toISOString())).toBe('2026-07-14T09:05');
+  });
+
+  it('round-trips through the input', () => {
+    const iso = new Date(2026, 0, 2, 23, 45).toISOString();
+    expect(new Date(toLocalInputValue(iso)).toISOString()).toBe(iso);
+  });
+});
+
+describe('localMonthKey', () => {
+  it('keeps a plain date as it is', () => {
+    expect(localMonthKey('2026-03-01')).toBe('2026-03');
+  });
+
+  it('uses the local month for a datetime', () => {
+    expect(localMonthKey(new Date(2026, 9, 1, 0, 30).toISOString())).toBe('2026-10');
   });
 });

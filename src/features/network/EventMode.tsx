@@ -13,6 +13,7 @@ import {
 import { blankReminder, saveReminder, updateContact } from '../../lib/api';
 import { addDays, daysAgo, todayYmd } from '../../lib/dates';
 import { useNav } from '../../lib/nav';
+import { IMPORT_TAGS } from '../../lib/logic/status';
 
 /**
  * Two halves of an event: build a target list beforehand, then triage the
@@ -28,7 +29,11 @@ export function EventMode() {
 
   // Debrief works on the people captured in the last three days.
   const recent = useMemo(
-    () => contacts.filter((c) => daysAgo(c.created_at) <= 3),
+    // Imports are created in bulk with today's date; they are not people you met.
+    () =>
+      contacts.filter(
+        (c) => daysAgo(c.created_at) <= 3 && !c.tags.some((t) => IMPORT_TAGS.includes(t)),
+      ),
     [contacts],
   );
 

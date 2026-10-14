@@ -47,10 +47,14 @@ async function flushRow(row: OutboxRow): Promise<void> {
         .select()
         .single();
       if (error) throw error;
-      if (data) await db.table(row.table_name).put(data);
+      // Only adopt the server's copy if nothing newer was written locally
+      // while this request was in flight (see settle below).
+      if (data && (await settle(row))) await db.table(row.table_name).put(data);
+      clearScheduledRetry();
+      return;
     }
 
-    if (row.id != null) await db.outbox.delete(row.id);
+    await settle(row);
     clearScheduledRetry();
   } catch (err) {
     const attempts = row.attempts + 1;
@@ -62,6 +66,26 @@ async function flushRow(row: OutboxRow): Promise<void> {
     }
     scheduleRetry(attempts);
   }
+}
+
+/**
+ * Remove a sent outbox row — unless it changed while the request was in
+ * flight. enqueueWrite merges a new edit into the same row, so deleting it
+ * blindly threw that newer edit away (and the server's older copy then
+ * overwrote it locally). Returns true when the row was settled.
+ */
+export async function settle(sent: OutboxRow): Promise<boolean> {
+  if (sent.id == null) return true;
+  return db.transaction('rw', db.outbox, async () => {
+    const current = await db.outbox.get(sent.id!);
+    if (!current) return true;
+    const unchanged =
+      current.operation === sent.operation &&
+      JSON.stringify(current.payload) === JSON.stringify(sent.payload);
+    if (!unchanged) return false;
+    await db.outbox.delete(sent.id!);
+    return true;
+  });
 }
 
 function scheduleRetry(attempts: number): void {

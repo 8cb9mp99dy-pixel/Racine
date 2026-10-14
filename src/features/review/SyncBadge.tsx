@@ -1,10 +1,14 @@
 import { useSyncStatus } from '../../lib/hooks';
 
 export function SyncBadge() {
-  const { configured, pending, online } = useSyncStatus();
+  const { configured, signedIn, pending, online } = useSyncStatus();
 
+  // "Synced" used to show as soon as a URL was saved, before any sign-in —
+  // while nothing was actually leaving the device.
   const label = !configured
     ? 'Local'
+    : !signedIn
+      ? 'Sign in to sync'
     : !online
       ? pending > 0
         ? `Offline · ${pending}`

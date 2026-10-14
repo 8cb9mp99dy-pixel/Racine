@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { inputCls } from './ui';
+import { Icon } from './Icon';
 
 /** Free tags editor: type + Enter (or comma) to add, tap a tag to remove. */
 export function TagInput(props: {
@@ -22,10 +23,12 @@ export function TagInput(props: {
           <button
             key={tag}
             type="button"
+            aria-label={`Remove ${tag}`}
             onClick={() => props.onChange(props.value.filter((t) => t !== tag))}
-            className="rounded-full bg-accent-100 px-2.5 py-0.5 text-xs font-medium text-accent-700 dark:bg-accent-700/30 dark:text-accent-300"
+            className="flex items-center gap-1 rounded-full border border-line bg-soft px-2.5 py-1 text-xs text-ink transition-colors hover:border-ink"
           >
-            {tag} ✕
+            {tag}
+            <Icon name="close" size={11} strokeWidth={2} className="text-muted" />
           </button>
         ))}
       </div>

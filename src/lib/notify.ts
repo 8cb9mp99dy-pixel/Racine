@@ -1,5 +1,5 @@
 import { db, withContactDefaults } from './db';
-import { daysOverdue } from './logic/status';
+import { daysOverdue, shouldNudge } from './logic/status';
 import { daysUntilBirthday, todayYmd } from './dates';
 
 /**
@@ -85,8 +85,8 @@ export async function buildDigest(graceDays: number): Promise<NotifyDigest> {
     .filter((c) => !c.deceased);
 
   const overdue = living
+    .filter((c) => shouldNudge(c, last.get(c.id) ?? null, graceDays))
     .map((c) => ({ c, over: daysOverdue(c, last.get(c.id) ?? null) }))
-    .filter((x) => x.over > graceDays)
     .sort((a, b) => b.over - a.over);
   for (const { c } of overdue) {
     if (c.privacy === 'normal') digest.overdueNames.push(c.nickname || c.first_name);

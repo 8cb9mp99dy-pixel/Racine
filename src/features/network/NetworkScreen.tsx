@@ -21,7 +21,7 @@ import { suggestIntros } from '../../lib/logic/intros';
 import { shortestPath } from '../../lib/logic/graphpath';
 import { networkDistributions } from '../../lib/logic/stats';
 import { saveConnection, blankConnection } from '../../lib/api';
-import { timeAgo } from '../../lib/dates';
+import { timeAgo, todayYmd } from '../../lib/dates';
 import { PIPELINES } from '../../lib/labels';
 import { useNav } from '../../lib/nav';
 import { EventMode } from './EventMode';
@@ -255,7 +255,7 @@ export function NetworkScreen() {
                       void saveConnection(
                         blankConnection(intro.a.id, intro.b.id, {
                           kind: 'introduced',
-                          intro_date: new Date().toISOString().slice(0, 10),
+                          intro_date: todayYmd(),
                         }),
                         true,
                       )

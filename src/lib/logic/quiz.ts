@@ -29,7 +29,10 @@ export function buildQuiz(
   if (contact.birthday) {
     out.push({
       question: `When is ${name}'s birthday?`,
-      answer: contact.birthday.replace(/^0000-/, ''),
+      // An unknown year is stored as 0000; show only the day and month then.
+      answer: contact.birthday.startsWith('0000-')
+        ? formatDate(`2000${contact.birthday.slice(4)}`).replace(/\s\d{4}$/, '')
+        : formatDate(contact.birthday),
     });
   }
   if (contact.family_notes) {

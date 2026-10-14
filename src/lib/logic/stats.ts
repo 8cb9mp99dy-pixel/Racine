@@ -1,10 +1,11 @@
 import type { ContactRow, InteractionRow, ReminderRow } from '../db';
+import { localMonthKey } from '../dates';
 
 export type MonthCount = { month: string; label: string; count: number };
 
-function monthKey(iso: string): string {
-  return iso.slice(0, 7);
-}
+// Local month, so an interaction logged at 00:30 on the 1st counts in the
+// month it happened in, matching the local month labels below.
+const monthKey = localMonthKey;
 
 function lastMonths(n: number): string[] {
   const out: string[] = [];

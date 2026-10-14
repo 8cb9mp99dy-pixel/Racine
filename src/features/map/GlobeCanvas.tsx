@@ -10,6 +10,7 @@ import {
 import { feature } from 'topojson-client';
 import type { FeatureCollection, Geometry } from 'geojson';
 import worldData from '../../data/countries-110m.json';
+import { Icon } from '../../components/Icon';
 
 export type MapPoint = { lat: number; lng: number; count: number; key: string; label?: string };
 
@@ -415,7 +416,7 @@ export function GlobeCanvas(props: {
             label={spinning ? 'Pause rotation' : 'Resume rotation'}
             onClick={() => setSpinning((s) => !s)}
           >
-            {spinning ? '❙❙' : '▶'}
+            <Icon name={spinning ? 'pause' : 'play'} size={12} strokeWidth={2} />
           </GlobeButton>
         )}
       </div>

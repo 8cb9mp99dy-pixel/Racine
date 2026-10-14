@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contactStatus, daysOverdue, effectiveFrequencyDays } from './status';
+import { contactStatus, daysOverdue, effectiveFrequencyDays, shouldNudge } from './status';
 import type { ContactRow } from '../db';
 
 const base: ContactRow = {
@@ -105,5 +105,32 @@ describe('someone who has passed away', () => {
 
   it('never counts as overdue, so no screen nudges about them', () => {
     expect(daysOverdue(gone, daysBefore(400), now)).toBe(-Infinity);
+  });
+});
+
+describe('shouldNudge', () => {
+  const longAgo = { ...base, met_date: '2019-01-01' };
+
+  it('nudges about someone past their rhythm', () => {
+    expect(shouldNudge(longAgo, daysBefore(400), 0, now)).toBe(true);
+  });
+
+  it('respects a grace period', () => {
+    const friend = { ...base, circle: 'friends' as const };
+    expect(shouldNudge(friend, daysBefore(50), 0, now)).toBe(true);
+    expect(shouldNudge(friend, daysBefore(50), 30, now)).toBe(false);
+  });
+
+  it('leaves never-contacted imports alone, however old', () => {
+    expect(shouldNudge({ ...longAgo, tags: ['linkedin'] }, null, 0, now)).toBe(false);
+    expect(shouldNudge({ ...longAgo, tags: ['imported'] }, null, 0, now)).toBe(false);
+  });
+
+  it('starts nudging about an import once you have talked', () => {
+    expect(shouldNudge({ ...longAgo, tags: ['linkedin'] }, daysBefore(400), 0, now)).toBe(true);
+  });
+
+  it('never nudges about someone who has passed away', () => {
+    expect(shouldNudge({ ...longAgo, deceased: true }, daysBefore(400), 0, now)).toBe(false);
   });
 });

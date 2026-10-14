@@ -14,6 +14,16 @@ describe('detectPromises', () => {
     ]);
   });
 
+  it('catches French phrases that start or end on an accented letter', () => {
+    expect(detectPromises('Penser à lui envoyer le lien.')).toEqual(['Penser à lui envoyer le lien.']);
+    expect(detectPromises('À faire : appeler Marc')).toEqual(['À faire : appeler Marc']);
+    expect(detectPromises('Je dois penser a lui écrire.')).toHaveLength(1);
+  });
+
+  it('does not mistake a longer word for "penser à"', () => {
+    expect(detectPromises('Il aime dépenser à Paris.')).toEqual([]);
+  });
+
   it('ignores plain notes', () => {
     expect(detectPromises('He works in fintech and lives in Berlin.')).toEqual([]);
   });

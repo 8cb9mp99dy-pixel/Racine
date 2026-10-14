@@ -26,6 +26,8 @@ matters. This file is about how to work in this repo, not a changelog.
 - PWA via `vite-plugin-pwa` (app-shell caching only — data lives in Dexie)
 - Maps: `d3-geo` + `topojson-client` on canvas; graph via `d3-force`
 - Tests: Vitest, on the pure logic in `src/lib/logic/` and `src/lib/dates.ts`
+- `tsc -b` emits the node project into `node_modules/.tmp/`. Never let a
+  `vite.config.js` land next to `vite.config.ts`: Vite loads the `.js` first.
 - No router, no Redux/Zustand — navigation is the tab state in `App.tsx` plus
   the overlay stack in `lib/nav.tsx`
 
@@ -62,6 +64,12 @@ matters. This file is about how to work in this repo, not a changelog.
   connections, which otherwise surface as orphans.
 - Any write that bypasses `writeRow()` (bulk imports, restores) must call
   `enqueueWrite()` itself, or it never reaches Supabase.
+- Ask `shouldNudge()` (in `logic/status.ts`) before suggesting anyone in a
+  list or a notification — never `daysOverdue() > 0` directly. It also
+  excludes the deceased and never-contacted imports, which a LinkedIn
+  export would otherwise pour into Today by the hundred.
+- Dates the user sees or types are local: `todayYmd()`, `toLocalInputValue()`,
+  `localMonthKey()` — never `toISOString().slice(…)`, which is UTC.
 - A new field on a row type needs its column in `supabase/migrations/0001_init.sql`
   (plus an `add column if not exists` line) — `src/lib/schema.test.ts` fails
   until it is there.

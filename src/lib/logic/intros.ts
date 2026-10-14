@@ -2,6 +2,20 @@ import type { ConnectionRow, ContactRow } from '../db';
 
 export type IntroSuggestion = { a: ContactRow; b: ContactRow; reasons: string[]; score: number };
 
+// Seniority and filler words say nothing about the field: "Senior designer"
+// and "Senior accountant" have nothing to talk about.
+const NOT_A_FIELD = new Set([
+  'senior', 'junior', 'lead', 'head', 'chief', 'principal', 'staff', 'associate', 'assistant',
+  'intern', 'manager', 'director', 'of', 'and', 'the', 'at', 'in', 'de', 'du', 'des', 'et', 'en',
+]);
+
+function fieldWords(job: string): string[] {
+  return job
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !NOT_A_FIELD.has(w));
+}
+
 function overlap(xs: string[], ys: string[]): string[] {
   const set = new Set(ys.map((s) => s.toLowerCase().trim()));
   return xs.filter((x) => set.has(x.toLowerCase().trim()));
@@ -40,10 +54,7 @@ export function suggestIntros(
       if (a.company && b.company && a.company.toLowerCase() === b.company.toLowerCase()) {
         score += 3;
         reasons.push(`Both at ${a.company}`);
-      } else if (
-        a.job && b.job &&
-        overlap(a.job.split(/\s+/), b.job.split(/\s+/)).length > 0
-      ) {
+      } else if (a.job && b.job && overlap(fieldWords(a.job), fieldWords(b.job)).length > 0) {
         score += 2;
         reasons.push(`Similar field: ${a.job} / ${b.job}`);
       }

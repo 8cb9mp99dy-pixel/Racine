@@ -4,3 +4,8 @@ dev-dist
 *.tsbuildinfo
 .DS_Store
 racine-backup-*.json
+
+# tsc -b output for the node project — Vite would load a stale vite.config.js
+# ahead of vite.config.ts
+vite.config.js
+vite.config.d.ts

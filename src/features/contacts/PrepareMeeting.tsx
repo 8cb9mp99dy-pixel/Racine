@@ -38,7 +38,9 @@ export function PrepareMeeting(props: { id: string }) {
   if (contact.last_topic && contact.last_topic !== last?.summary) {
     guideQuestions.push(`Any news about ${contact.last_topic.toLowerCase()}?`);
   }
-  for (const r of reminders) guideQuestions.push(`You promised: ${r.title}`);
+  for (const r of reminders) {
+    guideQuestions.push(r.kind === 'promise' ? `You promised: ${r.title}` : `On your list: ${r.title}`);
+  }
   if (contact.job) guideQuestions.push(`How are things at ${contact.company ?? 'work'}?`);
   if (contact.education && (contact.occupation === 'student' || contact.occupation === 'minor')) {
     guideQuestions.push(`How is it going at ${contact.education}?`);

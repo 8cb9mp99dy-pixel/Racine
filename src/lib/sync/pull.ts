@@ -31,8 +31,14 @@ export async function pullTable(table: SyncedTable): Promise<void> {
   if (error) throw error;
   if (!data || data.length === 0) return;
 
-  await db.transaction('rw', db[table], async () => {
+  // A row with an edit still waiting in the outbox is newer here than on the
+  // server; overwriting it would show stale data until the flush lands.
+  await db.transaction('rw', db[table], db.outbox, async () => {
+    const pending = new Set(
+      (await db.outbox.toArray()).filter((o) => o.table_name === table).map((o) => o.row_id),
+    );
     for (const row of data) {
+      if (pending.has((row as { id: string }).id)) continue;
       await db[table].put(row as never);
     }
   });

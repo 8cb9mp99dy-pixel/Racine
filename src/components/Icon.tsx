@@ -20,7 +20,9 @@ export type IconName =
   | 'close'
   | 'flame'
   | 'download'
-  | 'upload';
+  | 'upload'
+  | 'play'
+  | 'pause';
 
 const PATHS: Record<IconName, string> = {
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.4 3.8 5.5 3.8 9s-1.3 6.6-3.8 9c-2.5-2.4-3.8-5.5-3.8-9S9.5 5.4 12 3z',
@@ -47,6 +49,8 @@ const PATHS: Record<IconName, string> = {
   flame: 'M12 21c3.6 0 6-2.4 6-5.6 0-3.9-3.4-5.9-4.6-10.4-2 1.6-2.9 3.6-2.9 5.4 0 1-.6 1.8-1.4 1.8-.9 0-1.5-.9-1.4-2C6.5 12 6 13.6 6 15.4 6 18.6 8.4 21 12 21z',
   download: 'M12 3v12M7.5 10.5L12 15l4.5-4.5M4 20h16',
   upload: 'M12 15V3M7.5 7.5L12 3l4.5 4.5M4 20h16',
+  play: 'M8 5.5v13l10.5-6.5L8 5.5z',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
 };
 
 /** Minimal 24px line icons — the app's only iconography, no emoji. */

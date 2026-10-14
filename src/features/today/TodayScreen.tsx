@@ -9,7 +9,13 @@ import {
   inputCls,
 } from '../../components/ui';
 import { useContacts, useLastInteractionMap, useReminders, useAllInteractions } from '../../lib/hooks';
-import { contactStatus, daysOverdue, daysSinceTouch } from '../../lib/logic/status';
+import {
+  contactStatus,
+  daysOverdue,
+  daysSinceTouch,
+  isDormantImport,
+  shouldNudge,
+} from '../../lib/logic/status';
 import { followUpSuggestions } from '../../lib/logic/suggestions';
 import { daysUntilBirthday, formatDate, timeAgo, todayYmd } from '../../lib/dates';
 import { completeReminder, resolvePlanned, saveInteraction } from '../../lib/api';
@@ -36,7 +42,7 @@ export function TodayScreen() {
           days: daysOverdue(c, lastMap.get(c.id)?.date ?? null),
           status: contactStatus(c, lastMap.get(c.id)?.date ?? null),
         }))
-        .filter((x) => x.days > 0)
+        .filter((x) => shouldNudge(x.contact, lastMap.get(x.contact.id)?.date ?? null))
         .sort((a, b) => b.days - a.days),
     [living, lastMap],
   );
@@ -124,9 +130,10 @@ export function TodayScreen() {
 
   // Rotating active question: a stable daily pick among people not seen recently.
   const questionContact = useMemo(() => {
-    const candidates = living.filter(
-      (c) => daysSinceTouch(c, lastMap.get(c.id)?.date ?? null) > 30,
-    );
+    const candidates = living.filter((c) => {
+      const last = lastMap.get(c.id)?.date ?? null;
+      return !isDormantImport(c, last) && daysSinceTouch(c, last) > 30;
+    });
     if (candidates.length === 0) return null;
     let hash = 0;
     for (const ch of today) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
