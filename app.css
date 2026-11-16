@@ -1,0 +1,68 @@
+/* Design tokens and the few rules utilities cannot express. Utility
+   classes are in styles.css. */
+
+:root {
+  --page: 255 255 255;
+  --surface: 255 255 255;
+  --line: 232 232 230;
+  --ink: 23 23 23;
+  --soft: 245 245 244;
+  --muted: 138 138 134;
+  --accent: 32 32 32;
+  --accent-soft: 240 240 238;
+  --ok: 62 143 106;
+  --warn: 186 141 60;
+  --alert: 186 82 72;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: 12 12 13;
+    --surface: 22 22 24;
+    --line: 42 42 45;
+    --ink: 238 238 236;
+    --soft: 30 30 32;
+    --muted: 140 140 145;
+    --accent: 240 240 238;
+    --accent-soft: 42 42 45;
+    --ok: 106 186 143;
+    --warn: 214 174 96;
+    --alert: 219 122 111;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: rgb(var(--page));
+  color: rgb(var(--ink));
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/*
+ * Desktop only: a stack of Sections becomes balanced columns, so a wide
+ * window is filled with content instead of one narrow ribbon. Sections
+ * carry break-inside: avoid, so none of them is ever split down the middle.
+ */
+@media (min-width: 1024px) {
+  .masonry {
+    column-count: 2;
+    column-gap: 2rem;
+    column-fill: balance;
+  }
+}
+@media (min-width: 1536px) {
+  .masonry {
+    column-count: 3;
+  }
+}

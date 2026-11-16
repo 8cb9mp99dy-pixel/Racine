@@ -2,21 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c0c0d" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <!-- ?v= forces Safari, which keeps favicons for a very long time, to refetch. -->
-    <link rel="icon" href="./favicon.ico?v=2" sizes="any" />
-    <link rel="icon" type="image/svg+xml" href="./icons/logo.svg?v=2" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png?v=2" />
-    <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png?v=2" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2" />
-    <link rel="mask-icon" href="./icons/mask-icon.svg?v=2" color="#171717" />
+    <meta name="description" content="Personal relationship manager — remember everyone, never lose touch." />
+    <!-- Every path is relative: the site lives under /Racine/ on GitHub Pages. -->
+    <link rel="icon" href="assets/icons/favicon.ico?v=3" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="assets/icons/logo.svg?v=3" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=3" />
+    <link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon-64.png?v=3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=3" />
+    <link rel="mask-icon" href="assets/icons/mask-icon.svg?v=3" color="#171717" />
     <title>Racine</title>
     <!-- Inline: the splash has to paint before any stylesheet has loaded. -->
     <style>
@@ -36,11 +34,21 @@
         justify-content: center;
       }
     </style>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="app.css" />
   </head>
   <body>
     <div id="root">
-      <div id="splash"><img src="./icons/logo.svg" width="112" height="112" alt="Racine" /></div>
+      <div id="splash"><img src="assets/icons/logo.svg" width="112" height="112" alt="Racine" /></div>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
+    <!-- Map and graph libraries, vendored as plain files (globals d3 and topojson). -->
+    <script src="vendor/d3-array.min.js"></script>
+    <script src="vendor/d3-geo.min.js"></script>
+    <script src="vendor/d3-dispatch.min.js"></script>
+    <script src="vendor/d3-quadtree.min.js"></script>
+    <script src="vendor/d3-timer.min.js"></script>
+    <script src="vendor/d3-force.min.js"></script>
+    <script src="vendor/topojson-client.min.js"></script>
+    <script type="module" src="js/main.js"></script>
   </body>
 </html>

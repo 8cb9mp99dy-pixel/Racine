@@ -1,14 +1,15 @@
-node_modules
-dist
-dev-dist
-*.tsbuildinfo
 .DS_Store
-racine-backup-*.json
+node_modules
 
-# tsc -b output for the node project — Vite would load a stale vite.config.js
-# ahead of vite.config.ts
-vite.config.js
-vite.config.d.ts
+# Real data never goes on GitHub: backups, exports, the old app's files.
+racine-backup*.json
+/Backups*/
+*.xlsx
+*.csv
+*.vcf
+*.nosync
 
-# Git worktrees (the static rewrite lives in one while main keeps running)
-.claude/worktrees/
+# Local tooling
+.claude/
+# iCloud conflict copies ("name 2.js")
+* 2.*
