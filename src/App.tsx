@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CommandPalette } from './components/CommandPalette';
+import { Logo } from './components/Logo';
 import { BottomTabBar, type Tab } from './components/BottomTabBar';
 import { SideNav } from './components/SideNav';
 import { NavProvider, useNav } from './lib/nav';
@@ -70,6 +71,11 @@ function Shell() {
         className="mx-auto w-full max-w-lg px-3 pb-24 lg:mx-0 lg:max-w-none lg:flex-1 lg:px-10 lg:pb-12 lg:pt-9"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)' }}
       >
+        {/* The sidebar carries the logo on a desktop. */}
+        <div className="mb-3 flex justify-center lg:hidden">
+          <Logo size={44} title="Racine" />
+        </div>
+
         <div className="mx-auto w-full lg:max-w-6xl">
           {tab === 'today' && <TodayScreen />}
           {tab === 'people' && <ContactsScreen />}

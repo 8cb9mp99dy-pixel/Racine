@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { ContactRow } from '../lib/db';
 import type { ContactStatus } from '../lib/logic/status';
 import { Icon } from './Icon';
+import { Logo } from './Logo';
 
 export function Section(props: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -112,6 +113,7 @@ export function Avatar(props: { contact: ContactRow; size?: 'sm' | 'md' | 'lg' }
 export function EmptyState(props: { title: string; hint?: string }) {
   return (
     <div className="flex flex-col items-center gap-1.5 py-12 text-center">
+      <Logo size={48} className="mb-2 text-muted/50" />
       <div className="text-sm font-medium">{props.title}</div>
       {props.hint && <div className="max-w-xs text-xs leading-relaxed text-muted">{props.hint}</div>}
     </div>
@@ -175,23 +177,25 @@ export function Sheet(props: {
           props.wide ? 'lg:max-w-5xl' : 'lg:max-w-3xl'
         }`}
       >
+        {/* Equal side columns keep the logo on the sheet's true centre line. */}
         <header
-          className="flex items-center justify-between gap-2 border-b border-line bg-surface/90 px-2 py-2 backdrop-blur-xl lg:px-4 lg:py-3"
+          className="grid grid-cols-[minmax(3.5rem,1fr)_minmax(0,auto)_minmax(3.5rem,1fr)] items-center gap-2 border-b border-line bg-surface/90 px-2 py-2 backdrop-blur-xl lg:px-4 lg:py-3"
           style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
         >
           <button
             type="button"
             onClick={props.onClose}
-            className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-sm text-muted"
+            className="flex items-center gap-0.5 justify-self-start rounded-lg px-1.5 py-1 text-sm text-muted"
           >
             <Icon name="chevron-left" size={18} />
             <span className="lg:hidden">Back</span>
             <span className="hidden lg:inline">Close</span>
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">
-            {props.title}
-          </h1>
-          <div className="min-w-[3.5rem] text-right text-sm">{props.action}</div>
+          <div className="flex min-w-0 flex-col items-center gap-0.5">
+            <Logo size={24} />
+            <h1 className="w-full truncate text-center text-sm font-semibold">{props.title}</h1>
+          </div>
+          <div className="text-right text-sm">{props.action}</div>
         </header>
         <div className="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-3 pb-28 pt-4 lg:max-w-none lg:px-6 lg:pb-8">
           {props.children}

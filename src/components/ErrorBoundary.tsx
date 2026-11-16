@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Logo } from './Logo';
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -26,6 +27,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-page px-6 text-center">
+        <Logo size={64} />
         <div>
           <h1 className="text-lg font-semibold">Something went wrong on this screen</h1>
           <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted">

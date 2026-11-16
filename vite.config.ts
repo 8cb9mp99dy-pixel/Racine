@@ -19,8 +19,8 @@ export default defineConfig({
         name: 'Racine',
         short_name: 'Racine',
         description: 'Personal relationship manager — remember everyone, never lose touch.',
-        theme_color: '#111827',
-        background_color: '#111827',
+        theme_color: '#ffffff',
+        background_color: '#ffffff',
         display: 'standalone',
         start_url: './',
         icons: [

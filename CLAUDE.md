@@ -49,6 +49,12 @@ matters. This file is about how to work in this repo, not a changelog.
   variables in `index.css` surfaced as Tailwind tokens. Never hardcode a
   hex or a `gray-500`-style class in a component.
 - **No emoji in the UI.** Iconography is `components/Icon.tsx` only.
+- The brand mark is `<Logo>` (`components/Logo.tsx`), always centred and in
+  `currentColor`. `LOGO_PATH` is the master drawing; `public/` holds the same
+  tree on white for the PWA, favicon and notifications. Safari probes the root
+  for `favicon.ico` and `apple-touch-icon.png`, so they stay there; bump the
+  `?v=` in `index.html` whenever an icon changes, or Safari keeps the old one.
+  A Safari "Add to Dock" app bakes its icon in at install time.
 - English UI throughout, mobile-first, safe-area padding on fixed chrome.
 - Full-screen flows are `<Sheet>` overlays pushed via `useNav()`, not routes.
 - Booleans are never IndexedDB index keys; filter them client-side.

@@ -1,4 +1,5 @@
 import { Icon, type IconName } from './Icon';
+import { Logo } from './Logo';
 import type { Tab } from './BottomTabBar';
 import { SyncBadge } from '../features/review/SyncBadge';
 
@@ -20,8 +21,9 @@ export function SideNav(props: {
 }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
-      <div className="px-2">
-        <div className="text-base font-semibold tracking-tight">Racine</div>
+      <div className="flex flex-col items-center px-2 text-center">
+        <Logo size={72} />
+        <div className="mt-2 text-base font-semibold tracking-tight">Racine</div>
         <div className="mt-0.5 text-2xs text-muted">
           {props.count} {props.count === 1 ? 'person' : 'people'}
         </div>

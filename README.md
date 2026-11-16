@@ -1,4 +1,6 @@
-# Racine
+<p align="center"><img src="public/icons/logo.svg" width="120" alt="" /></p>
+
+<h1 align="center">Racine</h1>
 
 A personal relationship manager — a smart address book crossed with a small
 personal CRM. Remember everyone you meet, never lose touch by accident, and

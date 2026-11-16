@@ -9,6 +9,7 @@ import {
   type SimulationNodeDatum,
 } from 'd3-force';
 import type { ConnectionRow, ContactRow } from '../../lib/db';
+import { LOGO_PATH } from '../../components/Logo';
 
 type Node = SimulationNodeDatum & { id: string; label: string; group: string; me?: boolean };
 type Link = SimulationLinkDatum<Node>;
@@ -141,15 +142,26 @@ export function NetworkGraph(props: {
 
     for (const node of nodesRef.current) {
       if (node.x == null) continue;
-      const r = (node.me ? 13 : 8) * unit;
+      const r = (node.me ? 18 : 8) * unit;
       ctx.beginPath();
       ctx.arc(node.x, node.y!, r, 0, Math.PI * 2);
-      ctx.fillStyle = groups[node.group] ?? groups.acquaintances;
+      // "Me" is the tree: a page-coloured disc hides the links running under it.
+      ctx.fillStyle = node.me
+        ? dark ? '#0c0c0d' : '#ffffff'
+        : groups[node.group] ?? groups.acquaintances;
       ctx.fill();
       if (props.highlight.includes(node.id)) {
         ctx.strokeStyle = dark ? '#db7a6f' : '#b8503f';
         ctx.lineWidth = 2.5 * unit;
         ctx.stroke();
+      }
+      if (node.me) {
+        ctx.save();
+        ctx.translate(node.x - r, node.y! - r);
+        ctx.scale((r * 2) / 100, (r * 2) / 100);
+        ctx.fillStyle = groups.me;
+        ctx.fill(new Path2D(LOGO_PATH));
+        ctx.restore();
       }
       ctx.fillStyle = dark ? '#96968f' : '#8a8a86';
       ctx.font = `${Math.round(10 * Math.min(unit, 1.6))}px system-ui, sans-serif`;
