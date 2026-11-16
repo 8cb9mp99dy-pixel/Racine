@@ -9,3 +9,6 @@ racine-backup-*.json
 # ahead of vite.config.ts
 vite.config.js
 vite.config.d.ts
+
+# Git worktrees (the static rewrite lives in one while main keeps running)
+.claude/worktrees/
