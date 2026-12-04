@@ -26,6 +26,10 @@ const blocked = /(^|\/)(node_modules|\.git|\.claude|Backups[^/]*)(\/|$)|racine-b
 http
   .createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
+    // GitHub Pages serves the site under /Racine/: answer there too, so a
+    // path that only works at / shows up locally.
+    if (p === '/Racine') p = '/Racine/';
+    if (p.startsWith('/Racine/')) p = p.slice('/Racine'.length);
     if (p.endsWith('/')) p += 'index.html';
     const file = path.join(root, p);
     if (!file.startsWith(root + path.sep) || blocked.test(path.relative(root, file))) {
