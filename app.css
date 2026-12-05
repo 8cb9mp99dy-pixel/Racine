@@ -54,6 +54,10 @@ body {
  * window is filled with content instead of one narrow ribbon. Sections
  * carry break-inside: avoid, so none of them is ever split down the middle.
  */
+/* Whatever lands in the columns stays whole (not only Sections). */
+.masonry > * {
+  break-inside: avoid;
+}
 @media (min-width: 1024px) {
   .masonry {
     column-count: 2;

@@ -180,8 +180,6 @@ export function TodayScreen() {
       <div class="lg:hidden">${SyncBadge()}</div>
     </header>
 
-    <div class="masonry">
-
     ${contacts.length === 0 &&
     EmptyState({
       title: 'Nothing here yet',
@@ -191,6 +189,8 @@ export function TodayScreen() {
     ${contacts.length > 0 &&
     nothingToDo &&
     EmptyState({ title: 'You are all caught up', hint: 'Nothing needs your attention today.' })}
+
+    <div class="masonry">
 
     ${dueReminders.length > 0 &&
     Section(
