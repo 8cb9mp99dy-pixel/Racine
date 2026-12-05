@@ -1,6 +1,8 @@
 -- Racine sync: the whole app is one JSON document per sync secret, plus the
--- contact photos beside it. Run once in the Racine Supabase project (SQL
--- editor); safe to run again.
+-- contact photos beside it. Installed in the Trackr Supabase project (EU,
+-- eu-north-1): the free plan allows two projects and both were taken. Its
+-- tables and functions are all named racine_*, and nothing in Trackr's SQL
+-- or app touches them. Safe to run again.
 --
 -- Nobody reaches the tables directly: RLS is on with no policy, and anon has
 -- no table rights. The only way in is the functions below, and each of them

@@ -21,7 +21,11 @@ browser runs, served by GitHub Pages. Same architecture as Trackr.
 | Logic | `js/lib/` | Pure rules (status, warmth, promises, stats…), covered by `tests/`. |
 | Libraries | `vendor/` | d3-geo, d3-force, topojson-client as plain files. |
 
-Your data stays in your browser. **Review → Settings → Backup (JSON)**
+Your data stays in your browser, and — once you connect sync in **Review →
+Settings → Cloud sync** — in your own Supabase project (EU), so your Mac and
+iPhone stay identical. The cloud only answers to your secret code; the SQL is
+in `supabase/migrations/001_racine_sync.sql` and the engine in `js/sync.js`.
+ **Review → Settings → Backup (JSON)**
 downloads everything (photos included); **Restore backup** reads those files,
 including backups from the previous React version of Racine.
 
