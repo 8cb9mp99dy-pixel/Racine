@@ -1,4 +1,4 @@
-// Review: stats, message templates and settings (port of ReviewScreen.tsx).
+// Review: stats and settings (port of ReviewScreen.tsx).
 
 import { html, on, onClick, render } from '../ui/core.js';
 import { Avatar, Card, Section, Segmented, contactDisplayName } from '../ui/components.js';
@@ -25,9 +25,8 @@ import { openContact, setTab } from '../ui/nav.js';
 import { localMonthKey, todayYmd } from '../lib/dates.js';
 import { DataQuality } from './data-quality.js';
 import { SettingsPanel } from './settings.js';
-import { Templates } from './templates.js';
 
-/** 'stats' | 'templates' | 'settings' */
+/** 'stats' | 'settings' */
 const state = { view: 'stats' };
 
 /** Opens Review on its Settings view (the sync badge leads here). */
@@ -82,7 +81,6 @@ export function ReviewScreen() {
         change: (v) => onClick('review.view', v),
         options: [
           ['stats', 'Stats'],
-          ['templates', 'Templates'],
           ['settings', 'Settings'],
         ],
       })}
@@ -240,7 +238,6 @@ export function ReviewScreen() {
       )}
     </div>`}
 
-    ${view === 'templates' && html`<div class="lg:max-w-2xl">${Templates()}</div>`}
     ${view === 'settings' && html`<div class="lg:max-w-2xl">${SettingsPanel()}</div>`}
   </div>`;
 }

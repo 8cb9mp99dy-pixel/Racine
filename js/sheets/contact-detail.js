@@ -34,7 +34,6 @@ import {
   updateContact,
 } from '../lib/api.js';
 import { addDays, ageFromBirthday, daysAgo, formatDate, timeAgo, todayYmd } from '../lib/dates.js';
-import { fillTemplate } from '../lib/logic/templates.js';
 import { contactStatus } from '../lib/logic/status.js';
 import { activityIdeas, followUpSuggestions, reconnectPretexts } from '../lib/logic/suggestions.js';
 import { computeReciprocity, warmthScore } from '../lib/logic/warmth.js';
@@ -263,7 +262,6 @@ export function ContactDetail(overlay) {
   const valueLogs = sel.valueLogs().filter((v) => v.contact_id === id);
   const contacts = sel.contacts();
   const profile = sel.profile();
-  const templates = sel.templates();
 
   const past = interactions.filter((i) => !i.planned);
   const last = past[0] ?? null;
@@ -422,7 +420,7 @@ export function ContactDetail(overlay) {
           )
         : ''}
 
-      ${state.showSuggestions && !contact.deceased ? Suggestions(contact, last, templates) : ''}
+      ${state.showSuggestions && !contact.deceased ? Suggestions(contact, last) : ''}
 
       ${sharedInterests.length > 0 || sameCity
         ? Section(
@@ -696,8 +694,8 @@ export function ContactDetail(overlay) {
   );
 }
 
-/** "Ideas": follow-up messages, pretexts, activities and the filled-in templates. */
-function Suggestions(contact, last, templates) {
+/** "Ideas": follow-up messages, pretexts and activities. */
+function Suggestions(contact, last) {
   return Section(
     { title: 'Reach-out ideas' },
     html`<div class="space-y-1.5">
@@ -723,18 +721,6 @@ function Suggestions(contact, last, templates) {
             ${activityIdeas(contact).map((a) => html`<li class="text-muted">${a}</li>`)}
           </ul>`,
       )}
-      ${templates.map((t) => {
-        const filled = fillTemplate(t.body, contact, last);
-        return Card(
-          {},
-          html`<div class="text-2xs uppercase tracking-[0.1em] text-muted">${t.name}</div>
-            <div class="mt-1.5 text-sm leading-relaxed">${filled.text}</div>
-            <div class="mt-2 flex items-center gap-3">
-              <button type="button" ${onClick('detail.copy', filled.text)} class="text-2xs text-muted underline">Copy</button>
-              ${filled.missing.length > 0 ? html`<span class="text-2xs text-muted">Fill in: ${filled.missing.join(', ')}</span>` : ''}
-            </div>`,
-        );
-      })}
     </div>`,
   );
 }

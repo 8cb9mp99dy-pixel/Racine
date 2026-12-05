@@ -52,17 +52,23 @@ on('nav.tab', (_e, _el, tab) => {
   setTab(tab);
 });
 on('nav.capture', () => push({ kind: 'capture' }));
+// The logo always leads home: the globe, with every sheet closed.
+on('nav.home', () => {
+  stopAllVoice();
+  setPaletteOpen(false);
+  setTab('map');
+});
 on('nav.search', () => setPaletteOpen(true));
 
 /** Desktop navigation. Hidden below lg, where the bottom tab bar takes over. */
 function SideNav() {
   const count = contacts().length;
   return html`<aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
-    <div class="flex flex-col items-center px-2 text-center">
+    <button type="button" ${onClick('nav.home')} aria-label="Racine — back to the globe" class="flex flex-col items-center px-2 text-center">
       ${Logo({ size: 72 })}
-      <div class="mt-2 text-base font-semibold tracking-tight">Racine</div>
-      <div class="mt-0.5 text-2xs text-muted">${count} ${count === 1 ? 'person' : 'people'}</div>
-    </div>
+      <span class="mt-2 text-base font-semibold tracking-tight">Racine</span>
+      <span class="mt-0.5 text-2xs text-muted">${count} ${count === 1 ? 'person' : 'people'}</span>
+    </button>
 
     <button type="button" ${onClick('nav.search')} class="mt-5 flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-xs text-muted transition-colors hover:bg-soft">
       ${Icon('search', { size: 14 })}
@@ -132,8 +138,10 @@ export function App() {
   return html`<div class="min-h-screen lg:flex">
     ${SideNav()}
     <main class="mx-auto w-full max-w-lg px-3 pb-24 lg:mx-0 lg:max-w-none lg:flex-1 lg:px-10 lg:pb-12 lg:pt-9" style="padding-top: max(env(safe-area-inset-top), 0.75rem)">
-      <div class="mb-3 flex justify-center lg:hidden">${Logo({ size: 44, title: 'Racine' })}</div>
-      <div class="mx-auto w-full lg:max-w-6xl">
+      <div class="mb-3 flex justify-center lg:hidden">
+        <button type="button" ${onClick('nav.home')} aria-label="Racine — back to the globe">${Logo({ size: 44, title: 'Racine' })}</button>
+      </div>
+      <div class="${cls('mx-auto w-full', nav.tab === 'map' ? 'lg:max-w-none' : 'lg:max-w-6xl')}">
         ${StorageBanner()}
         ${SyncBanner()}
         ${Screen()}

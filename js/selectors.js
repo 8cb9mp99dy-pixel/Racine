@@ -3,7 +3,6 @@
 
 import { data, getMeta, rev } from './store.js';
 import { withContactDefaults } from './lib/db.js';
-import { DEFAULT_TEMPLATES } from './lib/logic/templates.js';
 
 const cache = new Map();
 
@@ -87,7 +86,3 @@ export function strictLocal() {
   return getMeta('strict_local') === 'true';
 }
 
-/** Message templates, as edited in Review → Templates (defaults until then). */
-export function templates() {
-  return json('templates', DEFAULT_TEMPLATES);
-}
