@@ -1,5 +1,6 @@
 import { blankContact, saveContact } from './api.js';
 import { db } from './db.js';
+import { putRows } from '../store.js';
 /**
  * Import from LinkedIn's own export (Settings & Privacy → Data privacy →
  * Get a copy of your data → Connections). The file is a CSV with a few lines
@@ -111,6 +112,7 @@ export async function importLinkedIn(text) {
     let added = 0;
     let linked = 0;
     let skipped = 0;
+    const fresh = [];
     for (const p of parsed) {
         const key = `${p.first_name} ${p.last_name ?? ''}`.trim().toLowerCase();
         const known = byName.get(key);
@@ -125,15 +127,20 @@ export async function importLinkedIn(text) {
                 skipped += 1;
             continue;
         }
+        // New people wait in the Inbox, like a phone import.
         const contact = blankContact({
             ...p,
             circle: 'work',
             met_context: 'LinkedIn',
-            tags: ['linkedin'],
+            socials: p.links?.[0]?.url ? { linkedin: p.links[0].url } : {},
+            links: [],
+            triage: 'inbox',
+            imported_from: 'linkedin',
         });
-        await saveContact(contact, true);
+        fresh.push(contact);
         byName.set(key, contact);
         added += 1;
     }
+    putRows('contact', fresh);
     return { added, linked, skipped };
 }

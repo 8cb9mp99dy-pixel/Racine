@@ -5,18 +5,21 @@ import {
   Avatar,
   Card,
   EmptyState,
+  Icon,
   Section,
   StatusDot,
   contactDisplayName,
   inputCls,
 } from '../ui/components.js';
-import { allInteractions, contacts as allContacts, lastInteractionMap, reminders as allReminders } from '../selectors.js';
+import { allInteractions, contacts as allContacts, inboxContacts, lastInteractionMap, reminders as allReminders } from '../selectors.js';
 import { contactStatus, daysOverdue, daysSinceTouch, isDormantImport, shouldNudge } from '../lib/logic/status.js';
 import { followUpSuggestions } from '../lib/logic/suggestions.js';
 import { daysUntilBirthday, formatDate, timeAgo, todayYmd } from '../lib/dates.js';
 import { completeReminder, resolvePlanned, saveInteraction } from '../lib/api.js';
 import { INTERACTION_TYPES, labelOf } from '../lib/labels.js';
 import { openContact, push } from '../ui/nav.js';
+
+on('today.inbox', () => push({ kind: 'inbox' }));
 import { SyncBadge } from '../ui/sync-badge.js';
 
 /** interaction id -> { open, summary, notes } for the "How did it go?" cards. */
@@ -179,6 +182,17 @@ export function TodayScreen() {
       </div>
       <div class="lg:hidden">${SyncBadge()}</div>
     </header>
+
+    ${inboxContacts().length
+      ? html`<button type="button" ${onClick('today.inbox')} class="mb-5 flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors active:bg-soft lg:max-w-xl lg:hover:bg-soft/60">
+          ${Icon('inbox', { size: 18 })}
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium">${inboxContacts().length} ${inboxContacts().length === 1 ? 'person' : 'people'} waiting in your Inbox</span>
+            <span class="block text-2xs text-muted">Sort a few whenever you have a minute — no rush.</span>
+          </span>
+          ${Icon('chevron-right', { size: 16, className: 'text-muted' })}
+        </button>`
+      : ''}
 
     ${contacts.length === 0 &&
     EmptyState({

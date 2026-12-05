@@ -100,7 +100,7 @@ export function GoalsView() {
                     {},
                     html`<p class="text-xs leading-relaxed text-muted">
                       ${needsCity
-                        ? 'Set your city in Review → Settings to see who is near you.'
+                        ? 'Set your city in Settings → Your profile to see who is near you.'
                         : isLocal
                           ? `Nobody you know lives in ${profile.city.trim()} yet — every coffee nearby counts.`
                           : /mentor/i.test(goal)

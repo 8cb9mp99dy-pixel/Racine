@@ -252,6 +252,21 @@ export function putRow(table, row) {
   save();
 }
 
+/** Many rows at once (imports): one save and one sync round instead of one per row. */
+export function putRows(table, newRows) {
+  const rows = tableOf(table);
+  const index = new Map(rows.map((r, i) => [r.id, i]));
+  for (const row of newRows) {
+    const at = index.get(row.id);
+    if (at != null) rows[at] = row;
+    else {
+      index.set(row.id, rows.length);
+      rows.push(row);
+    }
+  }
+  if (newRows.length) save();
+}
+
 export function baseRow() {
   const now = nowIso();
   return { id: newId(), created_at: now, updated_at: now, deleted: false };
@@ -259,7 +274,7 @@ export function baseRow() {
 
 // ---------------------------------------------------------------- meta
 
-const DEVICE_META = new Set(['strict_local', 'notify_last_fired']);
+const DEVICE_META = new Set(['strict_local', 'notify_last_fired', 'theme']);
 
 function readDevice() {
   try {
@@ -278,7 +293,8 @@ export function getMeta(key) {
 export function setMeta(key, value) {
   if (DEVICE_META.has(key)) {
     const device = readDevice();
-    device[key] = value;
+    if (value == null) delete device[key];
+    else device[key] = value;
     localStorage.setItem(DEVICE_KEY, JSON.stringify(device));
     emit();
     return;

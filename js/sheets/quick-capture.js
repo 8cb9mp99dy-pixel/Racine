@@ -2,7 +2,8 @@
 // Overlay: { kind: 'capture', state }.
 
 import { afterRender, cls, html, on, onChange, onClick, onInput, render } from '../ui/core.js';
-import { ChoiceGrid, Field, GhostButton, Icon, PrimaryButton, Sheet, inputCls } from '../ui/components.js';
+import { ChoiceGrid, Field, GhostButton, Icon, Pills, PrimaryButton, Sheet, TagInput, inputCls } from '../ui/components.js';
+import { allTags, metPlaces } from '../selectors.js';
 import { CityPicker } from '../ui/city-picker.js';
 import { VoiceNoteButton, stopVoice } from '../ui/voice-note.js';
 import { nav, pop, replace } from '../ui/nav.js';
@@ -10,9 +11,9 @@ import { blankContact, blankReminder, saveContact, saveReminder } from '../lib/a
 import { addDays, todayYmd } from '../lib/dates.js';
 import { detectPromises } from '../lib/logic/promises.js';
 import { resizeToDataUrl } from '../lib/media.js';
-import { CIRCLES, EDUCATION_LEVELS, FAMILY_ROLES, OCCUPATIONS } from '../lib/labels.js';
+import { CIRCLES, CIRCLE_ROLES, CLOSENESS, EDUCATION_LEVELS, MET_CONTEXTS, OCCUPATIONS, roleField } from '../lib/labels.js';
 
-const CONTEXTS = ['Party', 'Work', 'Conference', 'Sport', 'Through a friend', 'Travel', 'Other'];
+const CONTEXTS = MET_CONTEXTS;
 
 const VOICE_KEY = 'capture-notes';
 
@@ -46,8 +47,9 @@ on('capture.circle', (_e, _el, v) => {
   if (!v || !c) return;
   patch({
     circle: v,
-    // Switching away from family clears the relative field.
+    // A role belongs to its circle: switching circle clears it.
     family_role: v === 'family' ? c.family_role : null,
+    role: v === c.circle ? c.role : null,
   });
   render();
 });
@@ -141,16 +143,26 @@ function StepOne(contact) {
     </div>
 
     ${Field(
-      { label: 'How do you know them?' },
-      ChoiceGrid({ value: contact.circle, clearable: false, options: CIRCLES, change: (v) => onClick('capture.circle', v) }),
+      { label: 'Who are they to you?' },
+      html`<div class="space-y-2">
+        ${Pills({ value: contact.circle, clearable: false, options: CIRCLES, change: (v) => onClick('capture.circle', v) })}
+        ${Pills({ value: contact[roleField(contact.circle)], options: CIRCLE_ROLES[contact.circle] ?? [], change: set(roleField(contact.circle)) })}
+      </div>`,
     )}
 
+    ${Field({ label: 'How close?' }, Pills({ value: contact.closeness, options: CLOSENESS, change: set('closeness') }))}
+
     ${isFamily
-      ? Field(
-          { label: 'Relative' },
-          ChoiceGrid({ value: contact.family_role, options: FAMILY_ROLES, columns: 3, change: set('family_role') }),
-        )
-      : html`${Field({ label: 'Where did you meet?' }, TextInput(contact, 'met_place', { placeholder: 'Place or event' }))}
+      ? ''
+      : html`${Field({ label: 'Where did you meet?' }, html`${TextInput(contact, 'met_place', { placeholder: 'Place, school, event' })}
+          ${metPlaces().filter((p) => p !== contact.met_place).length
+            ? html`<div class="mt-1.5 flex flex-wrap gap-1.5">
+                ${metPlaces()
+                  .filter((p) => p !== contact.met_place)
+                  .slice(0, 6)
+                  .map((p) => html`<button type="button" ${onClick('capture.set', 'met_place', p)} class="rounded-full border border-dashed border-line px-2.5 py-1 text-2xs text-muted">${p}</button>`)}
+              </div>`
+            : ''}`)}
           ${Field(
             { label: 'Context' },
             html`<div class="flex flex-wrap gap-1.5">
@@ -214,9 +226,11 @@ function StepTwo(contact) {
 
     ${Field({ label: 'Birthday' }, TextInput(contact, 'birthday', { type: 'date' }))}
 
+    ${Field({ label: 'Tags' }, TagInput({ key: 'capture-tags', value: contact.tags, change: ['capture.set', 'tags'], suggestions: allTags() }))}
+
     ${!isFamily
       ? html`<label class="flex items-center gap-2.5 text-sm">
-          <input type="checkbox" ${contact.to_meet_again ? html`checked` : ''} ${onChange('capture.check', 'to_meet_again')} class="h-4 w-4 accent-black dark:accent-white">
+          <input type="checkbox" ${contact.to_meet_again ? html`checked` : ''} ${onChange('capture.check', 'to_meet_again')} class="h-4 w-4 accent-ink">
           Brief encounter, but worth meeting again
         </label>`
       : ''}

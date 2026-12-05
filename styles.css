@@ -2079,3 +2079,42 @@ video {
     accent-color: #fff;
   }
 }
+
+/* Added with the Inbox, Settings sheet and linked details (2026-12). */
+.-mx-3 { margin-left: -0.75rem; margin-right: -0.75rem; }
+.bg-page\/95 { background-color: rgb(var(--page) / 0.95); }
+.decoration-1 { text-decoration-thickness: 1px; }
+.decoration-line { text-decoration-color: rgb(var(--muted) / 0.45); }
+.gap-x-3 { column-gap: 0.75rem; }
+.gap-y-1 { row-gap: 0.25rem; }
+.gap-y-1\.5 { row-gap: 0.375rem; }
+.grid-cols-\[1fr_1fr_1\.3fr\] { grid-template-columns: 1fr 1fr 1.3fr; }
+.grid-cols-\[1fr_auto_1fr\] { grid-template-columns: 1fr auto 1fr; }
+.leading-\[1\.1rem\] { line-height: 1.1rem; }
+.min-w-\[1\.1rem\] { min-width: 1.1rem; }
+.list-decimal { list-style-type: decimal; }
+.p-4 { padding: 1rem; }
+.pb-3 { padding-bottom: 0.75rem; }
+.pl-1 { padding-left: 0.25rem; }
+.pl-2 { padding-left: 0.5rem; }
+.pl-4 { padding-left: 1rem; }
+.pr-2\.5 { padding-right: 0.625rem; }
+.px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+.py-16 { padding-top: 4rem; padding-bottom: 4rem; }
+.right-0\.5 { right: 0.125rem; }
+.top-0\.5 { top: 0.125rem; }
+.space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
+.underline-offset-2 { text-underline-offset: 2px; }
+.underline-offset-\[3px\] { text-underline-offset: 3px; }
+.w-28 { width: 7rem; }
+.hover\:text-ink:hover { color: rgb(var(--ink)); }
+.hover\:underline:hover { text-decoration-line: underline; }
+.hover\:decoration-ink:hover { text-decoration-color: rgb(var(--ink)); }
+@media (min-width: 1024px) {
+  .lg\:-mx-6 { margin-left: -1.5rem; margin-right: -1.5rem; }
+  .lg\:block { display: block; }
+  .lg\:columns-2 { columns: 2; }
+  .lg\:gap-8 { gap: 2rem; }
+  .lg\:mx-auto { margin-left: auto; margin-right: auto; }
+  .lg\:hover\:bg-soft:hover { background-color: rgb(var(--soft)); }
+}

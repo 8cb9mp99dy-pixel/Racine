@@ -1,8 +1,8 @@
 // The Globe tab, the home screen (port of MapScreen.tsx): everyone placed
 // on a globe or a flat map, with a breakdown by city and country.
 
-import { html, on, onChange, onClick, raw, render } from '../ui/core.js';
-import { Avatar, Card, Chip, EmptyState, Section, Segmented, contactDisplayName } from '../ui/components.js';
+import { cls, html, on, onChange, onClick, raw, render } from '../ui/core.js';
+import { Avatar, Card, EmptyState, Flag, Section, Segmented, contactDisplayName } from '../ui/components.js';
 import { openContact, push } from '../ui/nav.js';
 import { contacts as allContacts } from '../selectors.js';
 import { countryName } from '../lib/geo.js';
@@ -87,8 +87,8 @@ export function MapScreen() {
     .map(([code, ids]) => ({ code, count: ids.size }))
     .sort((a, b) => b.count - a.count);
 
-  const topCities = [...clusters.values()]
-    .map((c) => ({ label: c.label, count: new Set(c.items.map((i) => i.contact.id)).size }))
+  const topCities = [...clusters.entries()]
+    .map(([key, c]) => ({ key, label: c.label, country: c.country, count: new Set(c.items.map((i) => i.contact.id)).size }))
     .filter((c) => c.label)
     .sort((a, b) => b.count - a.count)
     .slice(0, 8);
@@ -116,7 +116,7 @@ export function MapScreen() {
   </div>`;
 
   const hometowns = html`<label class="flex shrink-0 items-center gap-1.5 text-2xs text-muted">
-    <input type="checkbox" ${includeOrigins ? raw('checked') : ''} ${onChange('map.origins')} class="h-3.5 w-3.5 accent-black dark:accent-white">
+    <input type="checkbox" ${includeOrigins ? raw('checked') : ''} ${onChange('map.origins')} class="h-3.5 w-3.5 accent-ink">
     Hometowns
   </label>`;
 
@@ -171,7 +171,12 @@ export function MapScreen() {
           : html`<div>
               ${selectedCluster
                 ? Section(
-                    { title: selectedCluster.label || 'Selected location' },
+                    {
+                      title: selectedCluster.label || 'Selected location',
+                      action: selectedCluster.label
+                        ? html`<button type="button" ${onClick('people.focus', 'place', selectedCluster.label, selectedCluster.label)} class="text-2xs text-muted underline-offset-2 hover:underline">See all</button>`
+                        : '',
+                    },
                     html`<div class="space-y-1.5">
                       ${selectedCluster.items.map((p) =>
                         Card(
@@ -180,8 +185,8 @@ export function MapScreen() {
                             ${Avatar(p.contact, 'sm')}
                             <div class="min-w-0 flex-1">
                               <div class="truncate text-sm">${contactDisplayName(p.contact)}</div>
-                              <div class="text-2xs text-muted">
-                                ${p.kind === 'origin' ? 'Originally from' : 'Lives in'} ${p.city}
+                              <div class="flex items-center gap-1 text-2xs text-muted">
+                                ${p.country ? Flag(p.country, 11) : ''}${p.kind === 'origin' ? 'Grew up in' : 'Lives in'} ${p.city}
                               </div>
                             </div>
                           </div>`,
@@ -198,13 +203,13 @@ export function MapScreen() {
                       {},
                       html`<ul class="space-y-2">
                         ${topCities.map(
-                          (city) => html`<li class="flex items-center gap-3">
-                            <span class="w-24 shrink-0 truncate text-xs">${city.label}</span>
+                          (city) => html`<li><button type="button" ${onClick('map.select', selected === city.key ? null : city.key)} class="${cls('flex w-full items-center gap-3 rounded-md text-left', selected === city.key && 'font-medium')}">
+                            <span class="flex w-28 shrink-0 items-center gap-1.5 truncate text-xs">${city.country ? Flag(city.country, 13) : ''}<span class="truncate">${city.label}</span></span>
                             <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
                               <span class="block h-full rounded-full bg-ink" style="width: ${(city.count / topCities[0].count) * 100}%"></span>
                             </span>
                             <span class="w-5 text-right text-2xs tabular-nums text-muted">${city.count}</span>
-                          </li>`,
+                          </button></li>`,
                         )}
                       </ul>`,
                     ),
@@ -216,7 +221,11 @@ export function MapScreen() {
                 Card(
                   {},
                   html`<div class="flex flex-wrap gap-1.5">
-                    ${byCountry.map((c) => Chip({ label: `${countryName(c.code)} · ${c.count}` }))}
+                    ${byCountry.map(
+                      (c) => html`<button type="button" ${onClick('people.focus', 'country', c.code, `In ${countryName(c.code)}`)} class="flex items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-xs transition-colors active:bg-soft lg:hover:bg-soft">
+                        ${Flag(c.code, 18)}${countryName(c.code)}<span class="tabular-nums text-muted">${c.count}</span>
+                      </button>`,
+                    )}
                   </div>`,
                 ),
               )}

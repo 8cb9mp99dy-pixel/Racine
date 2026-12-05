@@ -9,6 +9,7 @@
 // A tap on a node calls the `select` handler with the contact id as its
 // last argument.
 
+import { isDark } from '../lib/theme.js';
 import { defineIsland, invoke } from './core.js';
 import { LOGO_PATH } from './logo-path.js';
 
@@ -100,7 +101,7 @@ function draw(g) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.scale(dpr, dpr);
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = isDark();
   ctx.clearRect(0, 0, size.w, size.h);
 
   const groups = dark ? DARK_GROUPS : LIGHT_GROUPS;

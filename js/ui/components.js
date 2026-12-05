@@ -6,6 +6,7 @@ import { cls, html, invoke, on, onClick, onInput, onKeydown, raw } from './core.
 import { ICON_PATHS } from './icon-paths.js';
 import { LOGO_PATH } from './logo-path.js';
 import { STATUS_LABELS } from '../lib/labels.js';
+import { countryName, flagGlyph } from '../lib/geo.js';
 
 export { STATUS_LABELS };
 
@@ -17,6 +18,13 @@ export function Icon(name, { size = 20, className = '', strokeWidth = 1.6 } = {}
 /** The Racine tree, in currentColor so it follows the ink token into dark mode. */
 export function Logo({ size = 28, title = '', className = '' } = {}) {
   return html`<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="currentColor" class="${className}" ${title ? html`role="img" aria-label="${title}"` : raw('aria-hidden="true"')}><path d="${LOGO_PATH}"/></svg>`;
+}
+
+/** A country as a small round flag (title = its name). */
+export function Flag(code, size = 16) {
+  const glyph = flagGlyph(code);
+  if (!glyph) return '';
+  return html`<span class="flag" style="width:${size}px;height:${size}px" title="${countryName(code)}" role="img" aria-label="${countryName(code)}"><span style="font-size:${Math.round(size * 1.9)}px">${glyph}</span></span>`;
 }
 
 export function Section({ title, action = '' }, children) {
@@ -85,7 +93,7 @@ export function EmptyState({ title, hint = '' }) {
  * desktop. `close` is an onClick binding. Escape presses the close button
  * of the last sheet in the page, so the topmost one closes first.
  */
-export function Sheet({ title, close, action = '', wide = false, elevated = false, scrollKey = '' }, children) {
+export function Sheet({ title, close, action = '', wide = false, elevated = false, scrollKey = '', footer = '' }, children) {
   return html`<div class="${cls(
     'fixed inset-0 flex flex-col bg-page lg:items-center lg:justify-center lg:bg-ink/25 lg:p-8 lg:backdrop-blur-sm',
     elevated ? 'z-50' : 'z-40',
@@ -106,9 +114,14 @@ export function Sheet({ title, close, action = '', wide = false, elevated = fals
         </div>
         <div class="text-right text-sm">${action}</div>
       </header>
-      <div class="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-3 pb-28 pt-4 lg:max-w-none lg:px-6 lg:pb-8" data-scroll-key="${scrollKey || `sheet:${title}`}">
+      <div class="${cls('mx-auto min-h-0 w-full max-w-lg flex-1 overflow-y-auto px-3 pt-4 lg:max-w-none lg:px-6 lg:pb-8', footer ? 'pb-6' : 'pb-28')}" data-scroll-key="${scrollKey || `sheet:${title}`}">
         ${children}
       </div>
+      ${footer
+        ? html`<footer class="border-t border-line bg-surface/90 px-3 pt-3 backdrop-blur-xl lg:px-6" style="padding-bottom: max(env(safe-area-inset-bottom), 0.75rem)">
+            <div class="mx-auto w-full max-w-lg lg:max-w-none">${footer}</div>
+          </footer>`
+        : ''}
     </div>
   </div>`;
 }
@@ -133,7 +146,8 @@ export function PrimaryButton({ click = '', type = 'button', disabled = false, c
 
 export function GhostButton({ click = '', className = '' }, children) {
   return html`<button type="button" ${click} class="${cls(
-    'rounded-lg border border-line px-4 py-2.5 text-sm text-ink transition-colors active:bg-soft',
+    'rounded-lg border border-line py-2.5 text-sm text-ink transition-colors active:bg-soft',
+    /\bpx-/.test(className) ? '' : 'px-4',
     className,
   )}">${children}</button>`;
 }
@@ -157,6 +171,23 @@ export function Segmented({ value, options, change, className = '' }) {
  * Choice grid used across the capture and edit forms. `change(next)` gets
  * the new value (null when an active choice is tapped again).
  */
+/**
+ * A wrapping row of pills, for short lists of choices (roles, closeness,
+ * contexts). `change(next)` gets the new value, null when the active one
+ * is tapped again.
+ */
+export function Pills({ value, options, change, clearable = true }) {
+  return html`<div class="flex flex-wrap gap-1.5">
+    ${options.map(([v, label]) => {
+      const active = value === v;
+      return html`<button type="button" ${change(active && clearable ? null : v)} class="${cls(
+        'rounded-full border px-3 py-1.5 text-xs transition-colors',
+        active ? 'border-ink bg-ink font-medium text-page' : 'border-line text-ink active:bg-soft',
+      )}">${label}</button>`;
+    })}
+  </div>`;
+}
+
 export function ChoiceGrid({ value, options, change, columns = 2, clearable = true }) {
   return html`<div class="grid gap-1.5" style="grid-template-columns: repeat(${columns}, minmax(0,1fr))">
     ${options.map(([v, label]) => {
@@ -174,9 +205,10 @@ export function ChoiceGrid({ value, options, change, columns = 2, clearable = tr
  * Reports the new list to the handler `change` as its last argument:
  * TagInput({ key: 'form-tags', value, change: ['form.set', 'tags'] }).
  */
-export function TagInput({ key, value, change, placeholder = 'Add and press Enter' }) {
+export function TagInput({ key, value, change, placeholder = 'Add and press Enter', suggestions = [] }) {
   const [name, ...args] = change;
   const meta = JSON.stringify({ name, args, value });
+  const offered = suggestions.filter((t) => !value.includes(t)).slice(0, 14);
   return html`<div data-tags="${meta}">
     <div class="mb-1.5 flex flex-wrap gap-1.5">
       ${value.map(
@@ -185,7 +217,16 @@ export function TagInput({ key, value, change, placeholder = 'Add and press Ente
         </button>`,
       )}
     </div>
-    <input class="${inputCls}" data-key="${key}" placeholder="${placeholder}" ${onKeydown('tags.key')} ${onInput('tags.input')} data-tags-input>
+    <input class="${inputCls}" data-key="${key}" placeholder="${placeholder}" enterkeyhint="done" autocapitalize="none" ${onKeydown('tags.key')} ${onInput('tags.input')} data-tags-input>
+    ${offered.length
+      ? html`<div class="mt-2 flex flex-wrap gap-1.5">
+          ${offered.map(
+            (tag) => html`<button type="button" ${onClick('tags.add', tag)} class="flex items-center gap-1 rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted transition-colors hover:border-ink hover:text-ink">
+              ${Icon('plus', { size: 11, strokeWidth: 2 })}${tag}
+            </button>`,
+          )}
+        </div>`
+      : ''}
   </div>`;
 }
 
@@ -201,6 +242,10 @@ function addTag(event, input) {
   if (tag && !owner.value.includes(tag)) invoke(owner.name, event, input, ...owner.args, [...owner.value, tag]);
 }
 
+on('tags.add', (event, el, tag) => {
+  const owner = tagsOwner(el);
+  if (!owner.value.includes(tag)) invoke(owner.name, event, el, ...owner.args, [...owner.value, tag]);
+});
 on('tags.remove', (event, el, tag) => {
   const owner = tagsOwner(el);
   invoke(owner.name, event, el, ...owner.args, owner.value.filter((t) => t !== tag));

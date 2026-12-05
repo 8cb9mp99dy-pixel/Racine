@@ -15,8 +15,10 @@
   --alert: 186 82 72;
 }
 
+/* Dark: the system's choice unless this device picked Light or Dark
+   (Settings → Appearance sets data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --page: 12 12 13;
     --surface: 22 22 24;
     --line: 42 42 45;
@@ -28,7 +30,25 @@
     --ok: 106 186 143;
     --warn: 214 174 96;
     --alert: 219 122 111;
+    color-scheme: dark;
   }
+}
+:root[data-theme='dark'] {
+  --page: 12 12 13;
+  --surface: 22 22 24;
+  --line: 42 42 45;
+  --ink: 238 238 236;
+  --soft: 30 30 32;
+  --muted: 140 140 145;
+  --accent: 240 240 238;
+  --accent-soft: 42 42 45;
+  --ok: 106 186 143;
+  --warn: 214 174 96;
+  --alert: 219 122 111;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 html {
@@ -69,4 +89,41 @@ body {
   .masonry {
     column-count: 3;
   }
+}
+
+/* Checkboxes and radios in the ink colour, in either theme. */
+.accent-ink {
+  accent-color: rgb(var(--ink));
+}
+
+/* A country's flag, cut to a small disc. The flag itself is the system's
+   flag glyph scaled past the disc's edge, so only its colours show. */
+.flag {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgb(var(--soft));
+  vertical-align: middle;
+}
+.flag > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 1;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+.flag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.12);
+}
+
+/* A segmented control stretched across its row, options sharing it evenly. */
+.seg-fill > * {
+  flex: 1 1 0%;
 }

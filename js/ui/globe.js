@@ -8,6 +8,7 @@
 //   pickTo?: ['handler', ...args] — tapping reports { lat, lng } instead.
 // d3-geo and topojson-client are vendored globals (window.d3, window.topojson).
 
+import { isDark } from '../lib/theme.js';
 import { cls, defineIsland, html, invoke, island } from './core.js';
 import { Icon } from './components.js';
 
@@ -198,7 +199,7 @@ function draw(g) {
   ctx.scale(dpr, dpr);
 
   const projection = projectionOf(g);
-  const palette = window.matchMedia('(prefers-color-scheme: dark)').matches ? DARK : LIGHT;
+  const palette = isDark() ? DARK : LIGHT;
   const path = window.d3.geoPath(projection, ctx);
   const cx = size.w / 2;
   const cy = size.h / 2;
@@ -254,10 +255,11 @@ function draw(g) {
 
     // Pins scale with the drawn globe, so they read the same on a phone
     // and on a 700px desktop sphere.
-    const unit = Math.max(1, Math.min(size.w, size.h) / 340);
-    const r = Math.min((3.2 + Math.sqrt(point.count) * 1.8) * unit, 18);
+    // One person is a small dot; a crowd grows slowly (by the square root).
+    const unit = Math.sqrt(Math.max(1, Math.min(size.w, size.h) / 340));
+    const r = Math.min((2.3 + Math.sqrt(point.count - 1) * 1.5) * unit, 14);
     ctx.beginPath();
-    ctx.arc(xy[0], xy[1], r + 1.4 * unit, 0, Math.PI * 2);
+    ctx.arc(xy[0], xy[1], r + 1.1 * unit, 0, Math.PI * 2);
     ctx.fillStyle = palette.pinRing;
     ctx.fill();
     ctx.beginPath();
@@ -265,7 +267,7 @@ function draw(g) {
     ctx.fillStyle = selected ? palette.pinSelected : palette.pin;
     ctx.fill();
 
-    if (point.count > 1 && r >= 7) {
+    if (point.count > 1 && r >= 6.5) {
       ctx.fillStyle = palette.pinRing;
       ctx.font = `600 ${Math.round(r * 1.05)}px system-ui, sans-serif`;
       ctx.textAlign = 'center';

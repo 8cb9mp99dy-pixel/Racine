@@ -1,4 +1,4 @@
-// Review → Settings → Cloud sync: connect this device to the user's own
+// Settings → Cloud sync: connect this device to the user's own
 // Supabase project, see the sync status, add another device, disconnect.
 
 import { html, on, onClick, onInput, render } from '../ui/core.js';
@@ -137,7 +137,7 @@ function Connected(cfg) {
       <div class="text-xs font-medium">Add another device</div>
       <p class="text-2xs leading-relaxed text-muted">
         Copy the setup code, send it to yourself (AirDrop, Notes), and paste it on the other device
-        under Review → Settings → Cloud sync.
+        under Settings → Cloud sync.
       </p>
       ${GhostButton({ click: onClick('sync.showCode') }, form.copied ? 'Copied — copy again' : 'Copy setup code')}
       ${form.showCode &&
@@ -169,7 +169,7 @@ function NotConnected() {
     <div class="flex gap-1">${tab('code', 'I have a setup code')}${tab('manual', 'First device')}</div>
     ${form.mode === 'code'
       ? html`<textarea data-key="sync-code-in" placeholder="racine-sync:…" autocapitalize="off" autocorrect="off" spellcheck="false" class="${inputCls} h-20 font-mono text-2xs" ${onInput('sync.field', 'code')}>${form.code}</textarea>
-          <p class="text-2xs leading-relaxed text-muted">From a device already syncing: Review → Settings → Cloud sync → Copy setup code.</p>`
+          <p class="text-2xs leading-relaxed text-muted">From a device already syncing: Settings → Cloud sync → Copy setup code.</p>`
       : html`${Field(
             { label: 'Project URL' },
             html`<input data-key="sync-url" class="${inputCls}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off" spellcheck="false" value="${form.url}" ${onInput('sync.field', 'url')}>`,

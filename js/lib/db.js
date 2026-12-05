@@ -48,5 +48,18 @@ export function withContactDefaults(row) {
     gifts: row.gifts ?? [],
     privacy: row.privacy ?? 'normal',
     to_meet_again: row.to_meet_again ?? false,
+    role: row.role ?? null,
+    closeness: row.closeness ?? null,
+    origins: row.origins ?? [],
+    met_city: row.met_city ?? null,
+    met_country: row.met_country ?? null,
+    met_lat: row.met_lat ?? null,
+    met_lng: row.met_lng ?? null,
+    address: row.address ?? null,
+    socials: row.socials ?? {},
+    extra_phones: row.extra_phones ?? [],
+    extra_emails: row.extra_emails ?? [],
+    triage: row.triage ?? null,
+    imported_from: row.imported_from ?? null,
   };
 }

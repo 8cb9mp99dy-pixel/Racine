@@ -1,5 +1,6 @@
 const CIRCLE_DEFAULT_DAYS = {
     family: 30,
+    love: 7,
     friends: 45,
     work: 90,
     acquaintances: 180,
@@ -67,11 +68,13 @@ export const IMPORT_TAGS = ['imported', 'linkedin'];
  * moment you log a first interaction.
  */
 export function isDormantImport(contact, lastInteractionIso) {
-    return lastInteractionIso == null && contact.tags.some((t) => IMPORT_TAGS.includes(t));
+    if (lastInteractionIso != null)
+        return false;
+    return !!contact.imported_from || contact.tags.some((t) => IMPORT_TAGS.includes(t));
 }
 /** Whether the app should ever suggest reaching out to this person now. */
 export function shouldNudge(contact, lastInteractionIso, graceDays = 0, now = new Date()) {
-    if (contact.deceased || isDormantImport(contact, lastInteractionIso))
+    if (contact.deceased || contact.triage || isDormantImport(contact, lastInteractionIso))
         return false;
     return daysOverdue(contact, lastInteractionIso, now) > graceDays;
 }

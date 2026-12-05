@@ -5,7 +5,7 @@
 import { cls, html, on, onClick } from './ui/core.js';
 import { Icon, Logo } from './ui/components.js';
 import { nav, push, setPaletteOpen, setTab } from './ui/nav.js';
-import { contacts } from './selectors.js';
+import { contacts, inboxContacts } from './selectors.js';
 import { storageError } from './store.js';
 import { SyncBadge, SyncBanner } from './ui/sync-badge.js';
 import { stopAllVoice } from './ui/voice-note.js';
@@ -20,6 +20,8 @@ import { QuickCapture } from './sheets/quick-capture.js';
 import { LogInteraction } from './sheets/log-interaction.js';
 import { PrepareMeeting } from './sheets/prepare-meeting.js';
 import { CommandPalette } from './ui/palette.js';
+import { InboxSheet } from './sheets/inbox.js';
+import { SettingsSheet, openSettings } from './screens/settings.js';
 
 // Globe first: the map is the home screen. Line icons only — no emoji.
 const TABS = [
@@ -27,7 +29,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: 'sun', hint: 'What needs you' },
   { id: 'people', label: 'People', icon: 'people', hint: 'The full list' },
   { id: 'network', label: 'Network', icon: 'compass', hint: 'Pipeline and graph' },
-  { id: 'review', label: 'Review', icon: 'chart', hint: 'Stats and settings' },
+  { id: 'review', label: 'Review', icon: 'chart', hint: 'How your network is doing' },
 ];
 
 const SCREENS = {
@@ -44,6 +46,8 @@ const OVERLAYS = {
   capture: QuickCapture,
   log: LogInteraction,
   prepare: PrepareMeeting,
+  inbox: InboxSheet,
+  settings: SettingsSheet,
 };
 
 on('nav.tab', (_e, _el, tab) => {
@@ -59,6 +63,19 @@ on('nav.home', () => {
   setTab('map');
 });
 on('nav.search', () => setPaletteOpen(true));
+on('nav.settings', () => openSettings());
+on('nav.inbox', () => push({ kind: 'inbox' }));
+
+/** The way into the Inbox, shown only while someone is waiting there. */
+function InboxLink(className = '') {
+  const waiting = inboxContacts().length;
+  if (!waiting) return '';
+  return html`<button type="button" ${onClick('nav.inbox')} class="${cls('flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-xs transition-colors hover:bg-soft', className)}">
+    ${Icon('inbox', { size: 15 })}
+    <span class="flex-1">Inbox</span>
+    <span class="rounded-full bg-ink px-1.5 text-2xs font-medium tabular-nums text-page">${waiting}</span>
+  </button>`;
+}
 
 /** Desktop navigation. Hidden below lg, where the bottom tab bar takes over. */
 function SideNav() {
@@ -97,7 +114,14 @@ function SideNav() {
       Add person
     </button>
 
-    <div class="mt-auto px-1 pt-6">${SyncBadge()}</div>
+    ${InboxLink('mt-3')}
+
+    <div class="mt-auto flex items-center justify-between gap-2 px-1 pt-6">
+      ${SyncBadge()}
+      <button type="button" ${onClick('nav.settings')} aria-label="Settings" title="Settings" class="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-ink">
+        ${Icon('settings', { size: 18 })}
+      </button>
+    </div>
   </aside>`;
 }
 
@@ -133,13 +157,28 @@ function StorageBanner() {
   </div>`;
 }
 
+function MobileInbox() {
+  const waiting = inboxContacts().length;
+  if (!waiting) return '';
+  return html`<button type="button" ${onClick('nav.inbox')} aria-label="Inbox, ${waiting} waiting" class="relative flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft">
+    ${Icon('inbox', { size: 21 })}
+    <span class="absolute right-0.5 top-0.5 min-w-[1.1rem] rounded-full bg-ink px-1 text-center text-[10px] font-semibold leading-[1.1rem] tabular-nums text-page">${waiting > 99 ? '99+' : waiting}</span>
+  </button>`;
+}
+
 export function App() {
   const Screen = SCREENS[nav.tab] ?? MapScreen;
   return html`<div class="min-h-screen lg:flex">
     ${SideNav()}
     <main class="mx-auto w-full max-w-lg px-3 pb-24 lg:mx-0 lg:max-w-none lg:flex-1 lg:px-10 lg:pb-12 lg:pt-9" style="padding-top: max(env(safe-area-inset-top), 0.75rem)">
-      <div class="mb-3 flex justify-center lg:hidden">
+      <div class="mb-3 grid grid-cols-[1fr_auto_1fr] items-center lg:hidden">
+        <div>${MobileInbox()}</div>
         <button type="button" ${onClick('nav.home')} aria-label="Racine — back to the globe">${Logo({ size: 44, title: 'Racine' })}</button>
+        <div class="flex justify-end">
+          <button type="button" ${onClick('nav.settings')} aria-label="Settings" class="flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft">
+            ${Icon('settings', { size: 21 })}
+          </button>
+        </div>
       </div>
       <div class="${cls('mx-auto w-full', nav.tab === 'map' ? 'lg:max-w-none' : 'lg:max-w-6xl')}">
         ${StorageBanner()}

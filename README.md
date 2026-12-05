@@ -6,6 +6,15 @@ A personal relationship manager — a smart address book crossed with a small
 personal CRM. Remember everyone you meet, never lose touch by accident, and
 see your whole network on a globe.
 
+## Importing contacts
+
+Settings (the gear) → Import contacts takes a `.vcf` from an iPhone (Contacts →
+Lists → touch and hold *All Contacts* → Export), a Mac (Contacts → File → Export
+→ Export vCard) or iCloud, and LinkedIn's `Connections.csv`. Photos, every phone
+and email, addresses, social profiles and year-less birthdays come across.
+New people wait in the **Inbox** and only join the globe, Today and People once
+kept; set-aside people are never deleted and can be brought back.
+
 ## How it is built
 
 A plain static website: HTML, CSS and vanilla JavaScript modules. No

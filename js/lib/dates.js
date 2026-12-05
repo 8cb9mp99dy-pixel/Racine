@@ -89,3 +89,9 @@ export function localMonthKey(isoOrYmd) {
         return isoOrYmd.slice(0, 7);
     return toYmd(new Date(isoOrYmd)).slice(0, 7);
 }
+/** A birthday as people say it: "14 June 1994", or "14 June" when the year is unknown (stored as 1604, Apple's convention). */
+export function formatBirthday(b) {
+    if (/^1604-\d{2}-\d{2}$/.test(b))
+        return new Date(`2000-${b.slice(5)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+    return formatDate(b);
+}

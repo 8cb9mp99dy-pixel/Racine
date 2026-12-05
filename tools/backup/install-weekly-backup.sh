@@ -5,7 +5,7 @@
 # weeks are kept. ".nosync" keeps iCloud from uploading these files.
 #
 # Run it yourself in Terminal — it asks for your setup code (Racine →
-# Review → Settings → Cloud sync → Copy setup code) and stores it in the
+# Settings → Cloud sync → Copy setup code) and stores it in the
 # macOS Keychain, never in a file:
 #   bash tools/backup/install-weekly-backup.sh
 # To remove it:  bash tools/backup/install-weekly-backup.sh --uninstall
@@ -43,7 +43,7 @@ if ! RACINE_SETUP_CODE="$CODE" "$NODE" -e '
   const o = JSON.parse(Buffer.from(raw.slice(at + 12), "base64").toString("utf8"));
   if (at !== 0 || !o.u || !o.k || !o.s) throw new Error();
 ' 2>/dev/null; then
-  echo "That is not a complete Racine setup code. Copy it again (Review → Settings → Cloud sync → Copy setup code) and rerun." >&2
+  echo "That is not a complete Racine setup code. Copy it again (Settings → Cloud sync → Copy setup code) and rerun." >&2
   exit 1
 fi
 # Through security's own command line (stdin), so the code never appears in

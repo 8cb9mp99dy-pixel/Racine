@@ -1,6 +1,6 @@
 import { db, withContactDefaults } from '../db.js';
 import { buildXlsx } from '../xlsx.js';
-import { CIRCLES, EDUCATION_LEVELS, ENERGIES, FAMILY_ROLES, GOAL_TYPES, INTERACTION_TYPES, LINK_TYPES, OCCUPATIONS, PIPELINES, PRIVACIES, labelOf, } from '../labels.js';
+import { CIRCLES, EDUCATION_LEVELS, ENERGIES, FAMILY_ROLES, GOAL_TYPES, INTERACTION_TYPES, LINK_TYPES, OCCUPATIONS, PIPELINES, PRIVACIES, CLOSENESS, labelOf, roleLabel, } from '../labels.js';
 import { contactStatus, daysSinceTouch, effectiveFrequencyDays } from '../logic/status.js';
 import { computeReciprocity, warmthScore } from '../logic/warmth.js';
 import { countryName } from '../geo.js';
@@ -47,7 +47,7 @@ export async function buildFullWorkbook(options = {}) {
     const identity = {
         name: 'People',
         columns: [
-            'First name', 'Last name', 'Nickname', 'Phone', 'Email', 'Circle', 'Relative', 'Status', 'Warmth',
+            'First name', 'Last name', 'Nickname', 'Phone', 'Email', 'Circle', 'Role', 'Closeness', 'Status', 'Warmth',
             'Days since contact', 'Contact rhythm (days)', 'Birthday', 'Deceased', 'Date of passing',
             'Privacy', 'Worth meeting again', 'Added on', 'Last updated',
         ],
@@ -60,7 +60,8 @@ export async function buildFullWorkbook(options = {}) {
                 c.phone ?? '',
                 c.email ?? '',
                 labelOf(CIRCLES, c.circle),
-                labelOf(FAMILY_ROLES, c.family_role),
+                roleLabel(c),
+                labelOf(CLOSENESS, c.closeness),
                 STATUS_LABELS[contactStatus(c, last)],
                 warmthScore(c, interactionsByContact.get(c.id) ?? [], profile.interests),
                 c.deceased ? '' : daysSinceTouch(c, last),
@@ -245,6 +246,7 @@ export async function buildFullWorkbook(options = {}) {
             ['Exported on', new Date().toISOString().slice(0, 16).replace('T', ' ')],
             ['People', contacts.length],
             ['Family', contacts.filter((c) => c.circle === 'family').length],
+            ['Love', contacts.filter((c) => c.circle === 'love').length],
             ['Friends', contacts.filter((c) => c.circle === 'friends').length],
             ['Work', contacts.filter((c) => c.circle === 'work').length],
             ['Acquaintances', contacts.filter((c) => c.circle === 'acquaintances').length],

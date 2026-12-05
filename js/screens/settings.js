@@ -1,8 +1,17 @@
-// Review → Settings: profile, reminders, privacy, cloud sync, export,
-// import and maintenance (port of SettingsPanel.tsx).
+// Settings, in their own sheet (the gear in the header or the sidebar):
+// a short menu, each line opening one page — appearance, profile, sync,
+// import, export, reminders, privacy, maintenance. Overlay:
+// { kind: 'settings', state: { page } }.
 
-import { html, on, onChange, onClick, onInput, raw, render } from '../ui/core.js';
-import { Card, Field, GhostButton, PrimaryButton, Section, TagInput, inputCls } from '../ui/components.js';
+import { cls, html, on, onChange, onClick, onInput, raw, render } from '../ui/core.js';
+import { Card, Field, GhostButton, Icon, PrimaryButton, Section, Segmented, Sheet, TagInput, inputCls } from '../ui/components.js';
+import { nav, pop, push } from '../ui/nav.js';
+import { archivedContacts, contacts as keptContacts, inboxContacts } from '../selectors.js';
+import { deleteContact } from '../lib/api.js';
+import { THEMES, setTheme, themeChoice } from '../lib/theme.js';
+import { SAMPLE_VCF } from '../lib/sample-contacts.js';
+import { loadConfig } from '../sync.js';
+import { syncStatus } from '../ui/sync-badge.js';
 import { profile as storedProfile, strictLocal } from '../selectors.js';
 import { applyBackup, downloadBackup, eraseLocalData, getMeta, liveCounts, parseBackup, undoLastImport } from '../store.js';
 import { setProfile, setStrictLocal } from '../lib/settings.js';
@@ -144,15 +153,50 @@ on('settings.importLinkedIn', async (_e, el) => {
   setStatus(
     added + linked + skipped === 0
       ? 'That file does not look like a LinkedIn Connections export.'
-      : `LinkedIn: added ${added}, linked ${linked} existing profile(s), skipped ${skipped}.`,
+      : `LinkedIn: ${added} new in your Inbox, linked ${linked} existing profile(s), skipped ${skipped}.`,
   );
+  if (added > 0) push({ kind: 'inbox' });
 });
+/** Imports a .vcf, then opens the Inbox on the people it brought. */
+async function runVcardImport(text, source) {
+  let shown = 0;
+  const { added, updated, skipped } = await importVcards(text, {
+    source,
+    onProgress: (done, total) => {
+      if (done - shown >= 20 || done === total) {
+        shown = done;
+        setStatus(`Reading contacts… ${done} / ${total}`);
+      }
+    },
+  });
+  const parts = [`${added} new in your Inbox`];
+  if (updated) parts.push(`${updated} already here, completed`);
+  if (skipped) parts.push(`${skipped} already here, unchanged`);
+  setStatus(`${parts.join(' · ')}.`);
+  if (added > 0) push({ kind: 'inbox' });
+}
+
 on('settings.importVcard', async (_e, el) => {
   const file = el.files?.[0];
   if (!file) return;
   el.value = '';
-  const { added, skipped } = await importVcards(await file.text());
-  setStatus(`Imported ${added} contact(s), skipped ${skipped} already known.`);
+  setStatus('Reading contacts…');
+  await runVcardImport(await file.text(), 'vcard');
+});
+on('settings.sample', async () => {
+  await runVcardImport(SAMPLE_VCF, 'sample');
+});
+on('settings.removeSample', async () => {
+  const { data } = await import('../store.js');
+  const samples = data.tables.contact.filter((c) => !c.deleted && c.imported_from === 'sample');
+  if (!samples.length) return setStatus('There are no sample people.');
+  if (!window.confirm(`Remove the ${samples.length} sample people, wherever they are now?`)) return;
+  for (const c of samples) await deleteContact(c.id);
+  setStatus(`Removed ${samples.length} sample people.`);
+});
+on('settings.openInbox', () => push({ kind: 'inbox' }));
+on('settings.theme', (_e, _el, choice) => {
+  setTheme(choice);
 });
 on('settings.importBackup', async (_e, el) => {
   const file = el.files?.[0];
@@ -191,148 +235,276 @@ on('settings.erase', async () => {
   setStatus('Local data erased.');
 });
 
-export function SettingsPanel() {
+// ---------------------------------------------------------------- pages
+
+function AppearancePage() {
+  return Card(
+    { className: 'space-y-3' },
+    html`${Segmented({
+        value: themeChoice(),
+        className: 'seg-fill flex w-full',
+        change: (v) => onClick('settings.theme', v),
+        options: THEMES,
+      })}
+      <p class="text-2xs leading-relaxed text-muted">
+        Automatic follows your phone or Mac (dark at night if it is set that way). The choice is
+        kept on this device only.
+      </p>`,
+  );
+}
+
+function ProfilePage() {
   const profile = storedProfile();
-  const strict = strictLocal();
-  const notify = notifySettings();
-  const permission = notificationPermission();
-  const status = state.status;
+  return Card(
+    { className: 'space-y-3' },
+    html`${Field({ label: 'Your name', hint: 'Racine guesses family from a shared last name.' }, html`<input class="${inputCls}" data-key="settings-profile-name" placeholder="Your name" value="${profile.name}" ${onInput('settings.profileText', 'name')}>`)}
+      ${Field({ label: 'Your city' }, html`<input class="${inputCls}" data-key="settings-profile-city" placeholder="Your city" value="${profile.city}" ${onInput('settings.profileText', 'city')}>`)}
+      ${Field(
+        { label: 'Your interests', hint: 'Used to surface what you have in common with people.' },
+        TagInput({
+          key: 'settings-profile-interests',
+          value: profile.interests,
+          change: ['settings.profileTags', 'interests'],
+        }),
+      )}`,
+  );
+}
 
-  return html`<div>
+function SyncPage() {
+  if (strictLocal()) {
+    return Card(
+      {},
+      html`<p class="text-xs leading-relaxed text-muted">Strict private mode is on (Privacy), so nothing leaves this device. Turn it off to sync.</p>`,
+    );
+  }
+  return CloudSyncCard();
+}
+
+function ImportPage() {
+  const waiting = inboxContacts().length;
+  const samples = keptContacts().concat(inboxContacts(), archivedContacts()).filter((c) => c.imported_from === 'sample').length;
+  return html`<div class="space-y-5">
+    ${waiting
+      ? Card(
+          { click: onClick('settings.openInbox'), className: 'flex items-center gap-3' },
+          html`${Icon('inbox', { size: 20 })}
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium">${waiting} ${waiting === 1 ? 'person' : 'people'} in your Inbox</div>
+              <div class="text-2xs text-muted">Sort them one by one: keep, set aside, or later.</div>
+            </div>
+            ${Icon('chevron-right', { size: 16, className: 'text-muted' })}`,
+        )
+      : ''}
+
     ${Section(
-      { title: 'Your profile' },
+      { title: 'Contacts from your phone' },
       Card(
         { className: 'space-y-3' },
-        html`<input class="${inputCls}" data-key="settings-profile-name" placeholder="Your name" value="${profile.name}" ${onInput('settings.profileText', 'name')}>
-          <input class="${inputCls}" data-key="settings-profile-city" placeholder="Your city" value="${profile.city}" ${onInput('settings.profileText', 'city')}>
-          ${Field(
-            { label: 'Your interests', hint: 'Used to surface what you have in common with people.' },
-            TagInput({
-              key: 'settings-profile-interests',
-              value: profile.interests,
-              change: ['settings.profileTags', 'interests'],
-            }),
-          )}`,
-      ),
-    )}
-
-    ${Section(
-      { title: 'Reminders' },
-      Card(
-        { className: 'space-y-3' },
-        html`<p class="text-xs leading-relaxed text-muted">
-            Get a notification when people slip past their rhythm. Each person's own cadence still
-            applies — this is the extra grace on top of it before Racine says anything.
-          </p>
-          <div class="flex items-center gap-2">
-            ${permission === 'granted' && notify.enabled
-              ? GhostButton({ click: onClick('settings.disableNotifications') }, 'Turn off')
-              : PrimaryButton({ click: onClick('settings.enableNotifications') }, 'Enable reminders')}
-            ${permission === 'granted' &&
-            notify.enabled &&
-            GhostButton({ click: onClick('settings.testNotify') }, 'Test now')}
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            ${Field(
-              { label: 'Grace period (days)' },
-              html`<input type="number" min="0" class="${inputCls}" data-key="settings-grace-days" value="${notify.graceDays}" ${onInput('settings.graceDays')}>`,
-            )}
-            ${Field(
-              { label: 'At most once every (days)' },
-              html`<input type="number" min="1" class="${inputCls}" data-key="settings-quiet-days" value="${notify.quietDays}" ${onInput('settings.quietDays')}>`,
-            )}
-          </div>
-          <p class="text-2xs text-muted">
-            Status:
-            ${permission === 'unsupported'
-              ? 'not supported in this browser'
-              : permission !== 'granted'
-                ? 'permission not granted'
-                : notify.enabled
-                  ? 'on'
-                  : 'off'}
+        html`${PrimaryButton({ className: 'w-full', click: onClick('settings.pick', 'settings-file-vcard') }, 'Choose a .vcf file')}
+          <ol class="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted">
+            <li><span class="text-ink">On your iPhone:</span> open Contacts → Lists (top left) → touch and hold <em>All Contacts</em> → Export → Save to Files. Then tap the button above in Racine on the iPhone and pick that file.</li>
+            <li><span class="text-ink">On your Mac:</span> Contacts → select everyone (⌘A) → File → Export → Export vCard, then choose that file here.</li>
+            <li><span class="text-ink">From iCloud:</span> icloud.com/contacts → select all → the share menu → Export vCard.</li>
+          </ol>
+          <p class="text-2xs leading-relaxed text-muted">
+            Everything comes across: photos, every number and email, addresses, birthdays (even
+            without a year), Instagram, WhatsApp, LinkedIn, Snapchat. New people wait in the Inbox —
+            nothing appears on the globe or in Today until you keep them. Someone you already have is
+            only completed, never overwritten, so importing again is safe. Businesses are skipped.
           </p>`,
       ),
     )}
 
     ${Section(
-      { title: 'Privacy' },
-      Card(
-        {},
-        html`<label class="flex items-start gap-2.5 text-sm">
-          <input type="checkbox" ${strict ? raw('checked') : ''} ${onChange('settings.strict')} class="mt-0.5 h-4 w-4 accent-black dark:accent-white">
-          <span>
-            Strict private mode
-            <span class="mt-0.5 block text-2xs leading-relaxed text-muted">
-              Everything stays on this device. Cloud sync is disabled and any existing
-              configuration is cleared.
-            </span>
-          </span>
-        </label>`,
-      ),
-    )}
-
-    ${!strict && Section({ title: 'Cloud sync' }, CloudSyncCard())}
-
-    ${Section(
-      { title: 'Export' },
+      { title: 'Try it first' },
       Card(
         { className: 'space-y-3' },
-        html`${PrimaryButton({ className: 'w-full', click: onClick('settings.workbook') }, 'Export everything to Excel')}
-          <label class="flex items-start gap-2.5 text-xs">
-            <input type="checkbox" ${state.excludePrivate ? raw('checked') : ''} ${onChange('settings.excludePrivate')} class="mt-0.5 h-4 w-4 accent-black dark:accent-white">
-            <span>
-              Leave out people marked private or sensitive
-              <span class="mt-0.5 block text-2xs text-muted">
-                For a file you plan to share. Their interactions, reminders and links go too.
-              </span>
-            </span>
-          </label>
-          <p class="text-2xs leading-relaxed text-muted">
-            One workbook, one sheet per category: people, work and education, places, how you met,
-            personal details, interactions, reminders, gifts, value exchanged, opportunities,
-            connections and reciprocity — plus a summary.
-          </p>
-          <div class="flex flex-wrap gap-2 border-t border-line pt-3">
-            ${GhostButton({ click: onClick('settings.backup') }, 'Backup (JSON)')}
-            ${GhostButton({ click: onClick('settings.csv') }, 'Contacts (CSV)')}
+        html`<p class="text-xs leading-relaxed text-muted">Six made-up people, to see how the Inbox works before importing your own.</p>
+          <div class="flex flex-wrap gap-2">
+            ${GhostButton({ click: onClick('settings.sample') }, 'Add sample contacts')}
+            ${samples ? GhostButton({ click: onClick('settings.removeSample') }, `Remove them (${samples})`) : ''}
           </div>`,
       ),
     )}
 
     ${Section(
-      { title: 'Import' },
+      { title: 'Other sources' },
       Card(
         { className: 'space-y-3' },
         html`<div class="flex flex-wrap gap-2">
-            ${GhostButton({ click: onClick('settings.pick', 'settings-file-vcard') }, 'Phone contacts (.vcf)')}
             ${GhostButton({ click: onClick('settings.pick', 'settings-file-linkedin') }, 'LinkedIn (Connections.csv)')}
-            ${GhostButton({ click: onClick('settings.pick', 'settings-file-backup') }, 'Restore backup')}
-            ${GhostButton({ click: onClick('settings.undoImport') }, 'Undo last import')}
+            ${GhostButton({ click: onClick('settings.pick', 'settings-file-backup') }, 'Restore a backup')}
+            ${GhostButton({ click: onClick('settings.undoImport') }, 'Undo last restore')}
           </div>
           <p class="text-2xs leading-relaxed text-muted">
-            Importing never overwrites what you have written: people whose name already exists are
-            skipped (LinkedIn only adds their profile link), and imported ones are tagged so you can
-            find them. LinkedIn: Settings &amp; Privacy → Data privacy → Get a copy of your data →
-            Connections. Works with backups from the previous version of Racine too.
-          </p>
-          <input id="settings-file-linkedin" type="file" accept=".csv,text/csv" class="hidden" ${onChange('settings.importLinkedIn')}>
-          <input id="settings-file-vcard" type="file" accept=".vcf,text/vcard" class="hidden" ${onChange('settings.importVcard')}>
-          <input id="settings-file-backup" type="file" accept="application/json,.json" class="hidden" ${onChange('settings.importBackup')}>`,
+            LinkedIn: Settings &amp; Privacy → Data privacy → Get a copy of your data → Connections.
+            Backups from the previous version of Racine work too.
+          </p>`,
       ),
     )}
-
-    ${Section(
-      { title: 'Maintenance' },
-      Card(
-        {},
-        html`<div class="flex flex-wrap gap-2">
-          ${GhostButton({ click: onClick('settings.demo') }, 'Load sample data')}
-          ${GhostButton({ click: onClick('settings.erase') }, 'Erase local data')}
-        </div>`,
-      ),
-    )}
-
-    ${status && html`<p class="px-0.5 pb-4 text-xs text-muted" role="status">${status}</p>`}
+    <input id="settings-file-linkedin" type="file" accept=".csv,text/csv" class="hidden" ${onChange('settings.importLinkedIn')}>
+    <input id="settings-file-vcard" type="file" accept=".vcf,text/vcard,text/x-vcard" class="hidden" ${onChange('settings.importVcard')}>
+    <input id="settings-file-backup" type="file" accept="application/json,.json" class="hidden" ${onChange('settings.importBackup')}>
   </div>`;
+}
+
+function ExportPage() {
+  return Card(
+    { className: 'space-y-3' },
+    html`${PrimaryButton({ className: 'w-full', click: onClick('settings.workbook') }, 'Export everything to Excel')}
+      <label class="flex items-start gap-2.5 text-xs">
+        <input type="checkbox" ${state.excludePrivate ? raw('checked') : ''} ${onChange('settings.excludePrivate')} class="mt-0.5 h-4 w-4 accent-ink">
+        <span>
+          Leave out people marked private or sensitive
+          <span class="mt-0.5 block text-2xs text-muted">
+            For a file you plan to share. Their interactions, reminders and links go too.
+          </span>
+        </span>
+      </label>
+      <p class="text-2xs leading-relaxed text-muted">
+        One workbook, one sheet per category: people, work and education, places, how you met,
+        personal details, interactions, reminders, gifts, value exchanged, opportunities,
+        connections and reciprocity — plus a summary.
+      </p>
+      <div class="flex flex-wrap gap-2 border-t border-line pt-3">
+        ${GhostButton({ click: onClick('settings.backup') }, 'Backup (JSON)')}
+        ${GhostButton({ click: onClick('settings.csv') }, 'Contacts (CSV)')}
+      </div>`,
+  );
+}
+
+function RemindersPage() {
+  const notify = notifySettings();
+  const permission = notificationPermission();
+  return Card(
+    { className: 'space-y-3' },
+    html`<p class="text-xs leading-relaxed text-muted">
+        Get a notification when people slip past their rhythm. Each person's own cadence still
+        applies — this is the extra grace on top of it before Racine says anything.
+      </p>
+      <div class="flex items-center gap-2">
+        ${permission === 'granted' && notify.enabled
+          ? GhostButton({ click: onClick('settings.disableNotifications') }, 'Turn off')
+          : PrimaryButton({ click: onClick('settings.enableNotifications') }, 'Enable reminders')}
+        ${permission === 'granted' && notify.enabled && GhostButton({ click: onClick('settings.testNotify') }, 'Test now')}
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        ${Field(
+          { label: 'Grace period (days)' },
+          html`<input type="number" min="0" class="${inputCls}" data-key="settings-grace-days" value="${notify.graceDays}" ${onInput('settings.graceDays')}>`,
+        )}
+        ${Field(
+          { label: 'At most once every (days)' },
+          html`<input type="number" min="1" class="${inputCls}" data-key="settings-quiet-days" value="${notify.quietDays}" ${onInput('settings.quietDays')}>`,
+        )}
+      </div>
+      <p class="text-2xs text-muted">
+        Status:
+        ${permission === 'unsupported'
+          ? 'not supported in this browser'
+          : permission !== 'granted'
+            ? 'permission not granted'
+            : notify.enabled
+              ? 'on'
+              : 'off'}
+      </p>`,
+  );
+}
+
+function PrivacyPage() {
+  return Card(
+    {},
+    html`<label class="flex items-start gap-2.5 text-sm">
+      <input type="checkbox" ${strictLocal() ? raw('checked') : ''} ${onChange('settings.strict')} class="mt-0.5 h-4 w-4 accent-ink">
+      <span>
+        Strict private mode
+        <span class="mt-0.5 block text-2xs leading-relaxed text-muted">
+          Everything stays on this device. Cloud sync is disabled and any existing configuration is
+          cleared.
+        </span>
+      </span>
+    </label>`,
+  );
+}
+
+function MaintenancePage() {
+  return Card(
+    { className: 'space-y-3' },
+    html`<div class="flex flex-wrap gap-2">
+        ${GhostButton({ click: onClick('settings.demo') }, 'Load demo data')}
+        ${GhostButton({ click: onClick('settings.erase') }, 'Erase this device')}
+      </div>
+      <p class="text-2xs leading-relaxed text-muted">Erasing only clears this device. With sync on, the cloud copy is not touched.</p>`,
+  );
+}
+
+const SYNC_LABELS = { local: 'Off', synced: 'On', sending: 'Sending…', checking: 'Checking…', offline: 'Offline', conflict: 'Needs you' };
+
+/** id, title, icon, one-line summary, page. */
+function pages() {
+  const theme = THEMES.find(([v]) => v === themeChoice())?.[1];
+  const waiting = inboxContacts().length;
+  const notify = notifySettings();
+  return [
+    ['appearance', 'Appearance', 'contrast', theme, AppearancePage],
+    ['profile', 'Your profile', 'people', storedProfile().name || 'Name, city, interests', ProfilePage],
+    ['sync', 'Cloud sync', 'globe', strictLocal() ? 'Off (strict mode)' : loadConfig() ? SYNC_LABELS[syncStatus()] ?? 'On' : 'Off', SyncPage],
+    ['import', 'Import contacts', 'download', waiting ? `${waiting} waiting in the Inbox` : 'iPhone, Mac, iCloud, LinkedIn', ImportPage],
+    ['export', 'Export & backup', 'upload', 'Excel, JSON, CSV', ExportPage],
+    ['reminders', 'Reminders', 'clock', notify.enabled && notificationPermission() === 'granted' ? 'On' : 'Off', RemindersPage],
+    ['privacy', 'Privacy', 'star', strictLocal() ? 'Strict private mode' : 'Normal', PrivacyPage],
+    ['maintenance', 'Maintenance', 'settings', 'Demo data, erase', MaintenancePage],
+  ];
+}
+
+function currentSettings() {
+  return nav.overlays.findLast((o) => o.kind === 'settings');
+}
+
+on('settings.page', (_e, _el, page) => {
+  const overlay = currentSettings();
+  if (!overlay) return;
+  overlay.state.page = page;
+  state.status = null;
+  render();
+});
+on('settings.back', () => {
+  const overlay = currentSettings();
+  if (overlay?.state.page) {
+    overlay.state.page = null;
+    state.status = null;
+    render();
+  } else pop();
+});
+
+/** Opens Settings, optionally on one page ('sync' from the sync badge). */
+export function openSettings(page = null) {
+  push({ kind: 'settings', state: { page } });
+}
+
+export function SettingsSheet(overlay) {
+  const all = pages();
+  const page = all.find(([id]) => id === overlay.state.page);
+  const status = state.status;
+  return Sheet(
+    { title: page ? page[1] : 'Settings', close: onClick('settings.back'), scrollKey: `settings:${page?.[0] ?? 'index'}` },
+    html`<div class="lg:mx-auto lg:max-w-xl">
+      ${page
+        ? page[4]()
+        : html`<div class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+            ${all.map(
+              ([id, title, icon, summary]) => html`<button type="button" ${onClick('settings.page', id)} class="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors active:bg-soft lg:hover:bg-soft/60">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-soft text-ink">${Icon(icon, { size: 17 })}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm">${title}</span>
+                  <span class="block truncate text-2xs text-muted">${summary}</span>
+                </span>
+                ${Icon('chevron-right', { size: 16, className: 'text-muted' })}
+              </button>`,
+            )}
+          </div>
+          <p class="mt-4 text-center text-2xs text-muted">Racine keeps everything on your devices${loadConfig() ? ' and your own cloud copy' : ''}.</p>`}
+      ${status ? html`<p class="mt-4 px-0.5 text-xs text-muted" role="status">${status}</p>` : ''}
+    </div>`,
+  );
 }

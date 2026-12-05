@@ -16,15 +16,25 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=3" />
     <link rel="mask-icon" href="assets/icons/mask-icon.svg?v=3" color="#171717" />
     <title>Racine</title>
+    <!-- The theme this device chose (Settings → Appearance), before anything paints. -->
+    <script>
+      try {
+        var t = JSON.parse(localStorage.getItem('racine-device') || '{}').theme;
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
     <!-- Inline: the splash has to paint before any stylesheet has loaded. -->
     <style>
       html {
         background: #fff;
       }
       @media (prefers-color-scheme: dark) {
-        html {
+        html:not([data-theme='light']) {
           background: #0c0c0d;
         }
+      }
+      html[data-theme='dark'] {
+        background: #0c0c0d;
       }
       #splash {
         position: fixed;

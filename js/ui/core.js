@@ -8,7 +8,8 @@
 //   handler with `onClick('name', ...args)`; handlers are registered with
 //   `on('name', fn)` and receive `(event, element, ...args)`.
 // - `render()` redraws the app from the state (batched to one frame).
-//   Focus, caret and scroll positions survive the redraw.
+//   Only what changed is touched (see morph below), so focus, caret,
+//   typed values and scroll positions survive the redraw.
 // - Islands: a canvas that animates (globe, graph) is created once and
 //   moved across redraws instead of rebuilt — see `island()`.
 
@@ -147,7 +148,7 @@ function mountIslands(root) {
       live = { type: wanted.type, el: spec.create(wanted.props) };
       liveIslands.set(key, live);
     }
-    slot.append(live.el);
+    if (live.el.parentNode !== slot) slot.append(live.el);
     spec.update?.(live.el, wanted.props);
     used.add(key);
   }
@@ -199,6 +200,118 @@ function keyOf(el) {
   return name ? `[data-key="${CSS.escape(name)}"]` : null;
 }
 
+// ---------------------------------------------------------------- morph
+//
+// A redraw does not rebuild the page: the new markup is compared with what
+// is on screen and only what differs is changed. The element you are typing
+// in stays the same element, so a redraw never closes the iPhone keyboard,
+// never loses a half-typed value, and a file picker that is open while the
+// sync redraws still reports the photo you chose to a live input.
+
+const nodeKey = (node) =>
+  node.nodeType === 1 ? node.id || node.getAttribute('data-key') || node.getAttribute('data-island') || null : null;
+
+function sameKind(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
+  if (a.nodeType !== 1) return true;
+  if (nodeKey(a) !== nodeKey(b)) return false;
+  return a.nodeName !== 'INPUT' || a.type === b.getAttribute('type') || (!b.hasAttribute('type') && a.type === 'text');
+}
+
+/**
+ * Form values follow the markup, as they did when every redraw rebuilt the
+ * page — every field's draft lives in state, so the markup is the truth.
+ * An input drawn without a value attribute (a tag being typed) is the
+ * user's alone and is left as it is.
+ */
+function syncFormValue(el, to) {
+  if (el.nodeName === 'INPUT') {
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      const want = to.hasAttribute('checked');
+      if (el.checked !== want) el.checked = want;
+      return;
+    }
+    if (el.type === 'file' || !to.hasAttribute('value')) return;
+    const want = to.getAttribute('value');
+    if (el.value !== want) el.value = want;
+  } else if (el.nodeName === 'TEXTAREA') {
+    if (el.value !== to.value) el.value = to.value;
+  } else if (el.nodeName === 'SELECT') {
+    const chosen = [...to.options].find((o) => o.hasAttribute('selected')) ?? to.options[0];
+    const want = chosen ? chosen.value : '';
+    if (el.value !== want) el.value = want;
+  }
+}
+
+function syncAttributes(el, to) {
+  for (const { name } of [...el.attributes]) {
+    if (!to.hasAttribute(name)) el.removeAttribute(name);
+  }
+  for (const { name, value } of [...to.attributes]) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+}
+
+function morphNode(el, to) {
+  if (el.nodeType !== 1) {
+    if (el.nodeValue !== to.nodeValue) el.nodeValue = to.nodeValue;
+    return;
+  }
+  // A scroll area that now shows something else (another sheet, the next
+  // person in the Inbox) starts at the top, as a new element would.
+  const scrollKey = el.getAttribute('data-scroll-key');
+  const scrollMoved = scrollKey !== null && scrollKey !== to.getAttribute('data-scroll-key');
+  syncAttributes(el, to);
+  if (scrollMoved) {
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }
+  // An island's slot holds a live canvas the markup knows nothing about.
+  if (el.hasAttribute('data-island')) return;
+  if (el.nodeName === 'TEXTAREA') {
+    syncFormValue(el, to);
+    return;
+  }
+  morphChildren(el, to);
+  syncFormValue(el, to);
+}
+
+function morphChildren(parent, toParent) {
+  const keyed = new Map();
+  for (const child of parent.childNodes) {
+    const k = nodeKey(child);
+    if (k) keyed.set(k, child);
+  }
+  let cursor = parent.firstChild;
+  for (const next of [...toParent.childNodes]) {
+    const k = nodeKey(next);
+    let match = null;
+    if (k) {
+      const found = keyed.get(k);
+      if (found && sameKind(found, next)) {
+        match = found;
+        keyed.delete(k);
+      }
+    } else if (cursor && !nodeKey(cursor) && sameKind(cursor, next)) {
+      match = cursor;
+    }
+    if (match) {
+      if (match === cursor) cursor = cursor.nextSibling;
+      else parent.insertBefore(match, cursor);
+      morphNode(match, next);
+    } else {
+      parent.insertBefore(next, cursor);
+    }
+  }
+  while (cursor) {
+    const after = cursor.nextSibling;
+    cursor.remove();
+    cursor = after;
+  }
+}
+
+const template = typeof document !== 'undefined' ? document.createElement('template') : null;
+
 export function renderNow() {
   if (!rootEl) return;
   // Keep what the user was doing: focused field, caret, scroll positions.
@@ -215,21 +328,21 @@ export function renderNow() {
   ]);
   const pageScroll = window.scrollY;
 
-  // Islands are parked outside the tree so innerHTML doesn't destroy them.
-  for (const live of liveIslands.values()) live.el.remove();
   pendingIslands = new Map();
-  rootEl.innerHTML = String(view());
+  template.innerHTML = String(view());
+  morphChildren(rootEl, template.content);
   mountIslands(rootEl);
 
   for (const [key, top, left] of scrolls) {
     const el = rootEl.querySelector(`[data-scroll-key="${CSS.escape(key)}"]`);
-    if (el) {
+    if (el && (el.scrollTop !== top || el.scrollLeft !== left)) {
       el.scrollTop = top;
       el.scrollLeft = left;
     }
   }
   if (Math.abs(window.scrollY - pageScroll) > 1) window.scrollTo(0, pageScroll);
-  if (focusKey) {
+  // Only when the field really was replaced (a different screen drew it).
+  if (focusKey && active && !active.isConnected) {
     const el = rootEl.querySelector(focusKey);
     if (el && el !== document.activeElement) {
       el.focus({ preventScroll: true });

@@ -8,13 +8,14 @@ import { esc, listen, render, renderNow, setDrawer, setErrorReporter, setRoot } 
 import { nav, pop, setPaletteOpen, setTab } from './ui/nav.js';
 import { App } from './shell.js';
 import { startNotificationChecks } from './lib/notify.js';
+import { isDark, startTheme } from './lib/theme.js';
 
 const root = document.getElementById('root');
 let loadFailed = false;
 
 function crashScreen(error) {
   // Inline styles only: this must work even if the stylesheet is the problem.
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = isDark();
   const ink = dark ? '#eeeeec' : '#171717';
   const muted = dark ? '#8c8c91' : '#8a8a86';
   const line = dark ? '#2a2a2d' : '#e8e8e6';
@@ -79,6 +80,7 @@ async function boot() {
     crashScreen(error);
     return;
   }
+  startTheme(render);
   setRoot(root, App);
   listen(document);
   setErrorReporter((error) => {

@@ -51,8 +51,8 @@ export function SyncBadge() {
 }
 
 on('sync.details', async () => {
-  const { openReviewSettings } = await import('../screens/review.js');
-  openReviewSettings();
+  const { openSettings } = await import('../screens/settings.js');
+  openSettings('sync');
 });
 on('sync.useCloud', () => useCloud());
 on('sync.keepLocal', () => keepLocal());

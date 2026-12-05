@@ -1,7 +1,8 @@
-// Review: stats and settings (port of ReviewScreen.tsx).
+// Review: how your network is doing, in numbers (port of ReviewScreen.tsx).
+// Settings moved to their own sheet (js/sheets/settings-sheet.js).
 
-import { html, on, onClick, render } from '../ui/core.js';
-import { Avatar, Card, Section, Segmented, contactDisplayName } from '../ui/components.js';
+import { html, on, onClick } from '../ui/core.js';
+import { Avatar, Card, Section, contactDisplayName } from '../ui/components.js';
 import { AreaChart, BarList, ColumnChart, Ring, StackedBar, WeekHeatStrip } from '../ui/charts.js';
 import {
   allInteractions,
@@ -21,24 +22,9 @@ import {
 } from '../lib/logic/stats.js';
 import { contactStatus } from '../lib/logic/status.js';
 import { INTERACTION_TYPES, labelOf } from '../lib/labels.js';
-import { openContact, setTab } from '../ui/nav.js';
+import { openContact } from '../ui/nav.js';
 import { localMonthKey, todayYmd } from '../lib/dates.js';
 import { DataQuality } from './data-quality.js';
-import { SettingsPanel } from './settings.js';
-
-/** 'stats' | 'settings' */
-const state = { view: 'stats' };
-
-/** Opens Review on its Settings view (the sync badge leads here). */
-export function openReviewSettings() {
-  state.view = 'settings';
-  setTab('review');
-}
-
-on('review.view', (_e, _el, view) => {
-  state.view = view;
-  render();
-});
 on('review.open', (_e, _el, id) => openContact(id));
 
 export function ReviewScreen() {
@@ -47,7 +33,6 @@ export function ReviewScreen() {
   const reminders = allReminders();
   const valueLogs = allValueLogs();
   const lastMap = lastInteractionMap();
-  const view = state.view;
 
   const living = contacts.filter((c) => !c.deceased);
 
@@ -62,8 +47,8 @@ export function ReviewScreen() {
   const statuses = { active: 0, drifting: 0, lost: 0, memory: 0 };
   for (const c of contacts) statuses[contactStatus(c, lastMap.get(c.id)?.date ?? null)] += 1;
 
-  const circles = { family: 0, friends: 0, work: 0, acquaintances: 0 };
-  for (const c of contacts) circles[c.circle] += 1;
+  const circles = { family: 0, love: 0, friends: 0, work: 0, acquaintances: 0 };
+  for (const c of contacts) circles[c.circle] = (circles[c.circle] ?? 0) + 1;
 
   const thisMonth = interactions.filter((i) => !i.planned && localMonthKey(i.date) === todayYmd().slice(0, 7));
   const wantedToSee = living.filter((c) => c.goal_type === 'see_again' || c.to_meet_again);
@@ -76,18 +61,9 @@ export function ReviewScreen() {
   return html`<div>
     <header class="mb-4 flex flex-wrap items-center justify-between gap-3 px-0.5 lg:mb-7">
       <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">Review</h1>
-      ${Segmented({
-        value: view,
-        change: (v) => onClick('review.view', v),
-        options: [
-          ['stats', 'Stats'],
-          ['settings', 'Settings'],
-        ],
-      })}
     </header>
 
-    ${view === 'stats' &&
-    html`<div class="masonry">
+    ${html`<div class="masonry">
       ${Section(
         { title: 'This month' },
         Card(
@@ -166,6 +142,7 @@ export function ReviewScreen() {
           StackedBar({
             segments: [
               { label: 'Family', value: circles.family, className: 'bg-ink' },
+              { label: 'Love', value: circles.love, className: 'bg-alert' },
               { label: 'Friends', value: circles.friends, className: 'bg-ok' },
               { label: 'Work', value: circles.work, className: 'bg-warn' },
               { label: 'Acquaintances', value: circles.acquaintances, className: 'bg-muted' },
@@ -237,8 +214,6 @@ export function ReviewScreen() {
         </div>`,
       )}
     </div>`}
-
-    ${view === 'settings' && html`<div class="lg:max-w-2xl">${SettingsPanel()}</div>`}
   </div>`;
 }
 

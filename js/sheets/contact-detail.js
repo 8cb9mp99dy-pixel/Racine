@@ -33,11 +33,13 @@ import {
   softDelete,
   updateContact,
 } from '../lib/api.js';
-import { addDays, ageFromBirthday, daysAgo, formatDate, timeAgo, todayYmd } from '../lib/dates.js';
+import { addDays, ageFromBirthday, daysAgo, formatBirthday, formatDate, timeAgo, todayYmd } from '../lib/dates.js';
 import { contactStatus } from '../lib/logic/status.js';
 import { activityIdeas, followUpSuggestions, reconnectPretexts } from '../lib/logic/suggestions.js';
 import { computeReciprocity, warmthScore } from '../lib/logic/warmth.js';
 import { countryName } from '../lib/geo.js';
+import { Flag, Icon } from '../ui/components.js';
+import { CLOSENESS, SOCIALS, roleLabel, roleOf, socialUrl } from '../lib/labels.js';
 import {
   CIRCLES,
   EDUCATION_LEVELS,
@@ -250,6 +252,19 @@ on('detail.removeInteraction', (_e, _el, interactionId) => {
 
 // ---------------------------------------------------------------- sheet
 
+/** A value that opens People showing everyone who shares it. */
+function focusLink(kind, value, label, text = label, flag = null) {
+  return html`<button type="button" ${onClick('people.focus', kind, value, label)} class="inline-flex items-center gap-1.5 text-left underline decoration-line decoration-1 underline-offset-[3px] transition-colors hover:decoration-ink">${flag ? Flag(flag, 15) : ''}${text}</button>`;
+}
+
+function countryLink(code, kind = 'country') {
+  if (!code) return '';
+  const name = countryName(code);
+  return focusLink(kind, code, kind === 'origin' ? `Origins: ${name}` : `In ${name}`, name, code);
+}
+
+const join = (parts) => parts.filter(Boolean).reduce((out, p, i) => (i ? html`${out}<span class="text-muted">, </span>${p}` : html`${p}`), '');
+
 export function ContactDetail(overlay) {
   const id = overlay.id;
   const index = nav.overlays.indexOf(overlay);
@@ -281,10 +296,14 @@ export function ContactDetail(overlay) {
   const staleDays = daysAgo(contact.updated_at);
 
   const details = [];
-  if (contact.circle === 'family' && contact.family_role) {
-    details.push(['Relative', labelOf(FAMILY_ROLES, contact.family_role)]);
+  const role = roleOf(contact);
+  if (role) details.push(['Role', focusLink('role', `${contact.circle}:${role}`, roleLabel(contact))]);
+  if (contact.closeness) {
+    const label = labelOf(CLOSENESS, contact.closeness);
+    details.push(['Closeness', focusLink('closeness', contact.closeness, label)]);
   }
   if (contact.occupation) details.push(['Occupation', labelOf(OCCUPATIONS, contact.occupation)]);
+  if (contact.company) details.push(['Works at', focusLink('company', contact.company, `At ${contact.company}`, [contact.job, contact.company].filter(Boolean).join(' · '))]);
   if (contact.education || contact.education_level) {
     details.push([
       'Education',
@@ -293,29 +312,44 @@ export function ContactDetail(overlay) {
   }
   if (contact.birthday) {
     const age = ageFromBirthday(contact.birthday);
-    details.push(['Birthday', `${formatDate(contact.birthday)}${age != null && !contact.deceased ? ` (${age})` : ''}`]);
+    details.push(['Birthday', `${formatBirthday(contact.birthday)}${age != null && !contact.deceased ? ` (${age})` : ''}`]);
   }
   if (contact.deceased && contact.deceased_date) {
     details.push(['Passed away', formatDate(contact.deceased_date)]);
   }
-  if (contact.city) {
-    details.push(['Lives in', `${contact.city}${contact.country ? `, ${countryName(contact.country)}` : ''}`]);
+  if (contact.city || contact.country) {
+    details.push(['Lives in', join([contact.city ? focusLink('city', contact.city, `Lives in ${contact.city}`, contact.city) : null, countryLink(contact.country)])]);
   }
-  if (contact.origin_city) {
+  if (contact.address) {
     details.push([
-      'From',
-      `${contact.origin_city}${contact.origin_country ? `, ${countryName(contact.origin_country)}` : ''}`,
+      'Address',
+      html`<a href="${`https://maps.apple.com/?q=${encodeURIComponent(contact.address)}`}" target="_blank" rel="noreferrer" class="underline decoration-line underline-offset-[3px]">${contact.address}</a>`,
     ]);
+  }
+  if (contact.origin_city || contact.origin_country) {
+    details.push([
+      'Grew up in',
+      join([
+        contact.origin_city ? focusLink('grew_up', contact.origin_city, `Grew up in ${contact.origin_city}`, contact.origin_city) : null,
+        countryLink(contact.origin_country, 'origin'),
+      ]),
+    ]);
+  }
+  if (contact.origins.length) {
+    details.push(['Origins', html`<span class="flex flex-wrap gap-x-3 gap-y-1">${contact.origins.map((o) => countryLink(o, 'origin'))}</span>`]);
   }
   if (contact.deceased && contact.phone) details.push(['Phone', contact.phone]);
   if (contact.deceased && contact.email) details.push(['Email', contact.email]);
   if (contact.family_notes) details.push(['Family', contact.family_notes]);
-  if (contact.circle !== 'family' && (contact.met_place || contact.met_context || contact.met_date)) {
+  if (contact.circle !== 'family' && (contact.met_place || contact.met_context || contact.met_date || contact.met_city)) {
     details.push([
       'Met',
-      [contact.met_place, contact.met_context, contact.met_date ? formatDate(contact.met_date) : null]
-        .filter(Boolean)
-        .join(' · '),
+      join([
+        contact.met_place ? focusLink('met_place', contact.met_place, `Met at ${contact.met_place}`, contact.met_place) : null,
+        contact.met_context ? focusLink('met_context', contact.met_context, contact.met_context) : null,
+        contact.met_city ? focusLink('met_city', contact.met_city, `Met in ${contact.met_city}`, contact.met_city, contact.met_country) : null,
+        contact.met_date ? formatDate(contact.met_date) : null,
+      ]),
     ]);
   }
   if (contact.introduced_by) details.push(['Introduced by', contact.introduced_by]);
@@ -362,7 +396,9 @@ export function ContactDetail(overlay) {
             ${contact.privacy !== 'normal' ? html`<span>· ${contact.privacy}</span>` : ''}
           </div>
           <div class="mt-2 flex flex-wrap gap-1">
-            ${Chip({ label: labelOf(CIRCLES, contact.circle) })}
+            ${Chip({ label: labelOf(CIRCLES, contact.circle), click: onClick('people.focus', 'circle', contact.circle, labelOf(CIRCLES, contact.circle)) })}
+            ${roleOf(contact) ? Chip({ label: roleLabel(contact), click: onClick('people.focus', 'role', `${contact.circle}:${roleOf(contact)}`, roleLabel(contact)) }) : ''}
+            ${contact.closeness ? Chip({ label: labelOf(CLOSENESS, contact.closeness), click: onClick('people.focus', 'closeness', contact.closeness, labelOf(CLOSENESS, contact.closeness)) }) : ''}
             ${contact.energy ? Chip({ label: labelOf(ENERGIES, contact.energy) }) : ''}
             ${contact.pipeline ? Chip({ label: labelOf(PIPELINES, contact.pipeline) }) : ''}
           </div>
@@ -379,16 +415,7 @@ export function ContactDetail(overlay) {
           )
         : ''}
 
-      ${(contact.phone || contact.email) && !contact.deceased && (!hidesSensitive || revealSensitive)
-        ? html`<div class="mb-4 flex flex-wrap gap-2">
-            ${contact.phone
-              ? html`<a href="${`tel:${contact.phone.replace(/\s/g, '')}`}" class="rounded-lg border border-line px-3 py-2 text-xs">${contact.phone}</a>`
-              : ''}
-            ${contact.email
-              ? html`<a href="${`mailto:${contact.email}`}" class="rounded-lg border border-line px-3 py-2 text-xs">${contact.email}</a>`
-              : ''}
-          </div>`
-        : ''}
+      ${!contact.deceased && (!hidesSensitive || revealSensitive) ? Reach(contact) : ''}
 
       <div class="mb-7 grid grid-cols-3 gap-2">
         <button type="button" ${onClick('detail.log', contact.id)} class="rounded-lg bg-ink py-2.5 text-xs font-medium text-page">Log</button>
@@ -428,7 +455,7 @@ export function ContactDetail(overlay) {
             Card(
               {},
               html`<div class="flex flex-wrap gap-1">
-                ${sameCity ? Chip({ label: `Both in ${contact.city}` }) : ''}
+                ${sameCity ? Chip({ label: `Both in ${contact.city}`, click: onClick('people.focus', 'city', contact.city, `Lives in ${contact.city}`) }) : ''}
                 ${sharedInterests.map((i) => Chip({ label: i }))}
               </div>`,
             ),
@@ -453,7 +480,7 @@ export function ContactDetail(overlay) {
               {},
               html`<dl class="space-y-2.5">
                   ${visibleDetails.map(
-                    ([label, value]) => html`<div class="flex gap-3 text-sm">
+                    ([label, value]) => html`<div class="flex items-baseline gap-3 text-sm">
                       <dt class="w-24 shrink-0 text-2xs uppercase tracking-[0.08em] text-muted">${label}</dt>
                       <dd class="min-w-0 flex-1">${value}</dd>
                     </div>`,
@@ -471,8 +498,8 @@ export function ContactDetail(overlay) {
                 </dl>
                 ${contact.interests.length > 0 || contact.tags.length > 0
                   ? html`<div class="mt-4 flex flex-wrap gap-1 border-t border-line pt-3">
-                      ${contact.interests.map((i) => Chip({ label: i }))}
-                      ${contact.tags.map((t) => Chip({ label: `#${t}` }))}
+                      ${contact.interests.map((i) => Chip({ label: i, click: onClick('people.focus', 'interest', i, `Into ${i}`) }))}
+                      ${contact.tags.map((t) => Chip({ label: `#${t}`, click: onClick('people.focus', 'tag', t, `#${t}`) }))}
                     </div>`
                   : ''}
                 ${contact.notes && (!hidesSensitive || revealSensitive)
@@ -723,4 +750,30 @@ function Suggestions(contact, last) {
       )}
     </div>`,
   );
+}
+
+const REACH_BUTTON = 'flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs transition-colors active:bg-soft lg:hover:bg-soft';
+
+/** Every way to reach them, one tap each: call, text, email, and their apps. */
+function Reach(contact) {
+  const buttons = [];
+  const tel = (v) => v.replace(/[^\d+]/g, '');
+  if (contact.phone) {
+    buttons.push(html`<a href="${`tel:${tel(contact.phone)}`}" class="${REACH_BUTTON}">${Icon('phone', { size: 14 })}${contact.phone}</a>`);
+    buttons.push(html`<a href="${`sms:${tel(contact.phone)}`}" class="${REACH_BUTTON}">${Icon('message', { size: 14 })}Message</a>`);
+  }
+  for (const p of contact.extra_phones) {
+    buttons.push(html`<a href="${`tel:${tel(p.value)}`}" class="${REACH_BUTTON}">${Icon('phone', { size: 14 })}${p.value}${p.label ? html`<span class="text-muted">${p.label}</span>` : ''}</a>`);
+  }
+  for (const e of [contact.email, ...contact.extra_emails.map((x) => x.value)].filter(Boolean)) {
+    buttons.push(html`<a href="${`mailto:${e}`}" class="${REACH_BUTTON}">${Icon('mail', { size: 14 })}${e}</a>`);
+  }
+  for (const [kind, label] of SOCIALS) {
+    // WhatsApp works on the phone number too, when no other one is saved.
+    const value = contact.socials[kind] ?? (kind === 'whatsapp' && contact.phone?.trim().startsWith('+') ? contact.phone : null);
+    const url = socialUrl(kind, value);
+    if (url) buttons.push(html`<a href="${url}" target="_blank" rel="noreferrer" class="${REACH_BUTTON}">${Icon('link', { size: 14 })}${label}</a>`);
+  }
+  if (!buttons.length) return '';
+  return html`<div class="mb-4 flex flex-wrap gap-2">${buttons}</div>`;
 }

@@ -7,8 +7,11 @@ import { contactStatus } from '../lib/logic/status.js';
 import { searchContacts } from '../lib/logic/search.js';
 import { warmthScore } from '../lib/logic/warmth.js';
 import { timeAgo } from '../lib/dates.js';
-import { CIRCLES } from '../lib/labels.js';
-import { openContact, push } from '../ui/nav.js';
+import { CIRCLES, CLOSENESS, roleOf } from '../lib/labels.js';
+import { countryName } from '../lib/geo.js';
+import { inboxContacts } from '../selectors.js';
+import { Flag } from '../ui/components.js';
+import { openContact, push, setTab } from '../ui/nav.js';
 
 const STATUSES = [
   ['active', 'Active'],
@@ -30,7 +33,49 @@ const state = {
   status: null,
   meetAgain: false,
   sort: 'name',
+  /** One thing everyone shown shares, set by tapping it anywhere: { kind, value, label }. */
+  focus: null,
 };
+
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/** What each kind of focus keeps. */
+const FOCUS = {
+  tag: (c, v) => c.tags.some((t) => same(t, v)),
+  interest: (c, v) => c.interests.some((t) => same(t, v)),
+  city: (c, v) => same(c.city, v),
+  country: (c, v) => c.country === v,
+  origin: (c, v) => c.origins.includes(v) || c.origin_country === v,
+  grew_up: (c, v) => same(c.origin_city, v),
+  met_city: (c, v) => same(c.met_city, v),
+  met_place: (c, v) => same(c.met_place, v),
+  met_context: (c, v) => same(c.met_context, v),
+  company: (c, v) => same(c.company, v),
+  circle: (c, v) => c.circle === v,
+  role: (c, v) => `${c.circle}:${roleOf(c)}` === v,
+  closeness: (c, v) => c.closeness === v,
+  place: (c, v) => same(c.city, v) || same(c.origin_city, v) || same(c.met_city, v),
+};
+
+/**
+ * Opens People showing everyone who shares one thing — a tag, a city, a
+ * country, a role… Every such value on screen leads here (onClick('people.focus', …)).
+ */
+export function showPeople(kind, value, label) {
+  state.focus = { kind, value, label };
+  state.query = '';
+  state.circle = null;
+  state.status = null;
+  state.meetAgain = false;
+  setTab('people');
+}
+
+on('people.focus', (_e, _el, kind, value, label) => showPeople(kind, value, label));
+on('people.unfocus', () => {
+  state.focus = null;
+  render();
+});
+on('people.inbox', () => push({ kind: 'inbox' }));
 
 on('people.query', (_e, el) => {
   state.query = el.value;
@@ -84,6 +129,8 @@ function visibleContacts(list, byContact, lastMap, warmthOf) {
     const byId = new Map(list.map((c) => [c.id, c]));
     list = results.map((r) => byId.get(r.contactId)).filter(Boolean);
   }
+  const focus = state.focus;
+  if (focus && FOCUS[focus.kind]) list = list.filter((c) => FOCUS[focus.kind](c, focus.value));
   if (circle) list = list.filter((c) => c.circle === circle);
   if (status) list = list.filter((c) => contactStatus(c, lastMap.get(c.id)?.date ?? null) === status);
   if (meetAgain) list = list.filter((c) => c.to_meet_again);
@@ -103,13 +150,14 @@ function ContactRowButton(contact, lastMap, warmthOf) {
   const last = lastMap.get(contact.id) ?? null;
   const st = contactStatus(contact, last?.date ?? null);
   const warmth = warmthOf.get(contact.id) ?? 0;
-  const subtitle = [contact.job, contact.city].filter(Boolean).join(' · ') || contact.met_context || '';
+  const subtitle = [contact.job, contact.city].filter(Boolean).join(' · ') || contact.met_place || contact.met_context || '';
   return html`<button type="button" ${onClick('people.open', contact.id)} class="flex w-full items-center gap-3 bg-surface px-3 py-2.5 text-left transition-colors active:bg-soft lg:rounded-xl lg:border lg:border-line lg:py-3 lg:hover:bg-soft/60">
     ${Avatar(contact)}
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
         ${StatusDot(st)}
         <span class="truncate text-sm">${contactDisplayName(contact)}</span>
+        ${contact.country ? Flag(contact.country, 12) : ''}
         ${contact.to_meet_again ? Icon('star', { size: 12, className: 'shrink-0 text-muted' }) : ''}
       </div>
       ${subtitle ? html`<div class="truncate text-2xs text-muted">${subtitle}</div>` : ''}
@@ -147,6 +195,28 @@ export function ContactsScreen() {
       <input class="${inputCls} pl-9" data-key="people-search" placeholder="Search names, jobs, cities, notes…" value="${state.query}" ${onInput('people.query')}>
     </div>
 
+    ${inboxContacts().length
+      ? html`<button type="button" ${onClick('people.inbox')} class="mb-3 flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors active:bg-soft lg:max-w-xl lg:hover:bg-soft/60">
+          ${Icon('inbox', { size: 18 })}
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium">${inboxContacts().length} waiting in your Inbox</span>
+            <span class="block text-2xs text-muted">Imported, not sorted yet — a few taps each.</span>
+          </span>
+          ${Icon('chevron-right', { size: 16, className: 'text-muted' })}
+        </button>`
+      : ''}
+
+    ${state.focus
+      ? html`<div class="mb-3 flex items-center gap-2">
+          <span class="text-2xs text-muted">Showing</span>
+          <button type="button" ${onClick('people.unfocus')} class="flex items-center gap-1.5 rounded-full border border-ink bg-ink py-1 pl-2 pr-2.5 text-xs font-medium text-page" aria-label="Show everyone">
+            ${state.focus.kind === 'country' || state.focus.kind === 'origin' ? Flag(state.focus.value, 14) : ''}
+            ${state.focus.label}
+            ${Icon('close', { size: 11, strokeWidth: 2 })}
+          </button>
+        </div>`
+      : ''}
+
     <div class="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1" data-scroll-key="people-chips">
       ${CIRCLES.map(([id, label]) => Chip({ label, active: state.circle === id, click: onClick('people.circle', id) }))}
       ${STATUSES.map(([id, label]) => Chip({ label, active: state.status === id, click: onClick('people.status', id) }))}
@@ -167,7 +237,7 @@ export function ContactsScreen() {
           title: list.length === 0 ? 'No one yet' : 'No match',
           hint:
             list.length === 0
-              ? 'Tap the plus button to add your first person — it takes twenty seconds.'
+              ? 'Tap the plus button to add your first person — or import your phone contacts from Settings.'
               : 'Try different words, or clear the filters.',
         })
       : html`<div class="divide-y divide-line overflow-hidden rounded-xl border border-line lg:grid lg:grid-cols-2 lg:gap-2 lg:divide-y-0 lg:rounded-none lg:border-0 xl:grid-cols-3">

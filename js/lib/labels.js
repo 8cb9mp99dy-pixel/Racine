@@ -2,6 +2,7 @@
 // and the spreadsheet export never drift apart.
 export const CIRCLES = [
     ['family', 'Family'],
+    ['love', 'Love'],
     ['friends', 'Friends'],
     ['work', 'Work'],
     ['acquaintances', 'Acquaintance'],
@@ -17,8 +18,134 @@ export const FAMILY_ROLES = [
     ['niece_nephew', 'Niece / Nephew'],
     ['cousin', 'Cousin'],
     ['in_law', 'In-law'],
+    ['step', 'Step-family'],
+    ['godparent', 'Godparent'],
+    ['godchild', 'Godchild'],
     ['other', 'Other relative'],
 ];
+export const LOVE_ROLES = [
+    ['girlfriend', 'Girlfriend'],
+    ['boyfriend', 'Boyfriend'],
+    ['partner', 'Partner'],
+    ['spouse', 'Spouse'],
+    ['fiance', 'Fiancé(e)'],
+    ['dating', 'Dating'],
+    ['crush', 'Crush'],
+    ['ex', 'Ex'],
+];
+export const FRIEND_ROLES = [
+    ['best_friend', 'Best friend'],
+    ['close_friend', 'Close friend'],
+    ['childhood', 'Childhood friend'],
+    ['school', 'School friend'],
+    ['university', 'Uni friend'],
+    ['flatmate', 'Flatmate'],
+    ['teammate', 'Teammate'],
+    ['travel', 'Travel friend'],
+    ['online', 'Online friend'],
+    ['friend_of_friend', 'Friend of a friend'],
+    ['other', 'Friend'],
+];
+export const WORK_ROLES = [
+    ['colleague', 'Colleague'],
+    ['manager', 'Manager'],
+    ['report', 'Works for me'],
+    ['cofounder', 'Co-founder'],
+    ['client', 'Client'],
+    ['business_partner', 'Business partner'],
+    ['mentor', 'Mentor'],
+    ['mentee', 'Mentee'],
+    ['recruiter', 'Recruiter'],
+    ['investor', 'Investor'],
+    ['former', 'Former colleague'],
+    ['other', 'Other'],
+];
+export const ACQUAINTANCE_ROLES = [
+    ['classmate', 'Classmate'],
+    ['neighbour', 'Neighbour'],
+    ['friend_of_friend', 'Friend of a friend'],
+    ['party', 'Met at a party'],
+    ['event', 'Met at an event'],
+    ['travel', 'Met travelling'],
+    ['club', 'Sport / club'],
+    ['online', 'Met online'],
+    ['parent_of_friend', 'Parent of a friend'],
+    ['service', 'Doctor / service'],
+    ['other', 'Other'],
+];
+/** Every circle offers its own roles, the way Family always offered relatives. */
+export const CIRCLE_ROLES = {
+    family: FAMILY_ROLES,
+    love: LOVE_ROLES,
+    friends: FRIEND_ROLES,
+    work: WORK_ROLES,
+    acquaintances: ACQUAINTANCE_ROLES,
+};
+/** Family keeps its historic `family_role` column; every other circle uses `role`. */
+export function roleField(circle) {
+    return circle === 'family' ? 'family_role' : 'role';
+}
+export function roleOf(contact) {
+    return contact[roleField(contact.circle)] ?? null;
+}
+export function roleLabel(contact) {
+    return labelOf(CIRCLE_ROLES[contact.circle] ?? [], roleOf(contact));
+}
+/**
+ * How close you are, in your own words (picked per person, never computed).
+ * Stored as 1–5 so lists can sort by it.
+ */
+export const CLOSENESS = [
+    [5, 'Inner circle'],
+    [4, 'Close'],
+    [3, 'Good terms'],
+    [2, 'Casual'],
+    [1, 'Distant'],
+];
+/** One-tap answers to "where do you know them from?". */
+export const MET_CONTEXTS = [
+    'School',
+    'University',
+    'Work',
+    'Party',
+    'Sport',
+    'Travel',
+    'Through a friend',
+    'Neighbourhood',
+    'Online',
+    'Event',
+    'Family',
+    'Other',
+];
+/** Where else to reach someone. `url(value)` builds the link that opens the app. */
+export const SOCIALS = [
+    ['whatsapp', 'WhatsApp', 'Number with country code'],
+    ['instagram', 'Instagram', '@handle'],
+    ['linkedin', 'LinkedIn', 'Profile link or name'],
+    ['snapchat', 'Snapchat', 'Username'],
+];
+const handle = (v) => String(v).trim().replace(/^@/, '').replace(/^https?:\/\/[^/]+\/(add\/|in\/)?/i, '').replace(/\/+$/, '');
+export function socialUrl(kind, value) {
+    if (!value || !String(value).trim())
+        return null;
+    const v = String(value).trim();
+    if (/^https?:\/\//i.test(v))
+        return v;
+    switch (kind) {
+        case 'whatsapp': {
+            const digits = v.replace(/[^\d]/g, '');
+            return digits ? `https://wa.me/${digits}` : null;
+        }
+        case 'instagram':
+            return `https://instagram.com/${encodeURIComponent(handle(v))}`;
+        case 'linkedin':
+            return `https://www.linkedin.com/in/${encodeURIComponent(handle(v))}`;
+        case 'snapchat':
+            return `https://www.snapchat.com/add/${encodeURIComponent(handle(v))}`;
+        default:
+            return null;
+    }
+}
 export const OCCUPATIONS = [
     ['employed', 'Employed'],
     ['self_employed', 'Self-employed'],

@@ -158,7 +158,7 @@ ${row.notes ?? ''}</textarea>
       )}
 
       <label class="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" ${row.needs_reply ? raw('checked') : ''} ${onChange('log.reply', index)} class="h-4 w-4 accent-black dark:accent-white">
+        <input type="checkbox" ${row.needs_reply ? raw('checked') : ''} ${onChange('log.reply', index)} class="h-4 w-4 accent-ink">
         Awaiting their reply
       </label>
 
