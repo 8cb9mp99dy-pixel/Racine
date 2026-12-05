@@ -31,9 +31,25 @@ if [[ -z "$NODE" ]]; then
   exit 1
 fi
 
-echo "Paste your Racine setup code (racine-sync:…) when asked for the password, then press Enter."
+# Read here rather than through `security … -w`: its own prompt silently
+# keeps only the first 128 characters, and a setup code is ~400.
+echo "Paste your Racine setup code (racine-sync:…), then press Enter."
 echo "Nothing shows while you paste; that is normal."
-security add-generic-password -U -s racine-sync -a setup-code -l "Racine sync setup code" -w
+IFS= read -rs CODE
+echo
+CODE="$(printf '%s' "$CODE" | tr -d '[:space:]')"
+if ! RACINE_SETUP_CODE="$CODE" "$NODE" -e '
+  const raw = process.env.RACINE_SETUP_CODE, at = raw.indexOf("racine-sync:");
+  const o = JSON.parse(Buffer.from(raw.slice(at + 12), "base64").toString("utf8"));
+  if (at !== 0 || !o.u || !o.k || !o.s) throw new Error();
+' 2>/dev/null; then
+  echo "That is not a complete Racine setup code. Copy it again (Review → Settings → Cloud sync → Copy setup code) and rerun." >&2
+  exit 1
+fi
+# Through security's own command line (stdin), so the code never appears in
+# the process list.
+printf 'add-generic-password -U -s racine-sync -a setup-code -l "Racine sync setup code" -w "%s"\n' "$CODE" | security -i >/dev/null
+unset CODE
 
 mkdir -p "$SUPPORT" "$BACKUPS" "$HOME/Library/LaunchAgents"
 cp "$HERE/weekly-backup.mjs" "$SUPPORT/weekly-backup.mjs"
