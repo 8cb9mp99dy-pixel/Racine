@@ -110,3 +110,31 @@ describe('parseBackup', () => {
     expect(counts.contact).toBe(1);
   });
 });
+
+describe('photos and sync', () => {
+  const photo = 'data:image/jpeg;base64,AAAA';
+
+  it('marks a photo by its content, so another device can tell it apart', () => {
+    store.putRow('contact', { ...store.baseRow(), first_name: 'Ada', photo });
+    const marker = store.cloudDoc().tables.contact[0].photo;
+    expect(marker).toBe(`@photo:${store.photoHash(photo)}`);
+    expect(store.photoHash(photo)).not.toBe(store.photoHash(`${photo}B`));
+  });
+
+  it('keeps a photo not downloaded yet as its marker, and never sends it as empty', () => {
+    const id = 'x1';
+    store.replaceData({ tables: { contact: [{ id, first_name: 'Bo', photo: '@photo:abc', updated_at: 't' }] } });
+    expect(store.data.tables.contact[0].photo).toBe('@photo:abc');
+    expect(store.cloudDoc().tables.contact[0].photo).toBe('@photo:abc');
+  });
+
+  it('tells sync about local edits, not about copies taken from the cloud', () => {
+    let calls = 0;
+    store.onLocalSave(() => (calls += 1));
+    store.replaceData({ tables: { contact: [] } });
+    expect(calls).toBe(0);
+    store.putRow('contact', { ...store.baseRow(), first_name: 'Cy' });
+    expect(calls).toBe(1);
+    store.onLocalSave(null);
+  });
+});

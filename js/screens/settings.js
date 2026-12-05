@@ -1,6 +1,5 @@
-// Review → Settings: profile, reminders, privacy, export, import and
-// maintenance (port of SettingsPanel.tsx). Cloud sync is rebuilt in a
-// later phase; until then its section only says so.
+// Review → Settings: profile, reminders, privacy, cloud sync, export,
+// import and maintenance (port of SettingsPanel.tsx).
 
 import { html, on, onChange, onClick, onInput, raw, render } from '../ui/core.js';
 import { Card, Field, GhostButton, PrimaryButton, Section, TagInput, inputCls } from '../ui/components.js';
@@ -13,6 +12,7 @@ import { importVcards } from '../lib/vcard.js';
 import { importLinkedIn } from '../lib/linkedin.js';
 import { todayYmd } from '../lib/dates.js';
 import { seedDemoData } from '../lib/demo.js';
+import { CloudSyncCard, disconnectForStrictMode } from './settings-sync.js';
 import {
   DEFAULT_NOTIFY,
   checkAndNotify,
@@ -111,7 +111,8 @@ on('settings.quietDays', async (_e, el) => {
 });
 
 on('settings.strict', async (_e, el) => {
-  // Only stored for now: it will keep cloud sync off once sync exists again.
+  // Strict mode means nothing leaves the device: sync is disconnected and its settings cleared.
+  if (el.checked) disconnectForStrictMode();
   await setStrictLocal(el.checked);
 });
 
@@ -271,11 +272,7 @@ export function SettingsPanel() {
       ),
     )}
 
-    ${!strict &&
-    Section(
-      { title: 'Cloud sync' },
-      Card({}, html`<p class="text-xs leading-relaxed text-muted">Not set up yet — everything stays on this device.</p>`),
-    )}
+    ${!strict && Section({ title: 'Cloud sync' }, CloudSyncCard())}
 
     ${Section(
       { title: 'Export' },

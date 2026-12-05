@@ -3,6 +3,7 @@
 // always offers a copy of the data (Trackr's pattern).
 
 import * as store from './store.js';
+import { startSync } from './sync.js';
 import { esc, listen, render, renderNow, setDrawer, setErrorReporter, setRoot } from './ui/core.js';
 import { nav, pop, setPaletteOpen, setTab } from './ui/nav.js';
 import { App } from './shell.js';
@@ -88,7 +89,12 @@ async function boot() {
   setDrawer(draw);
   store.subscribe(render);
   draw();
-  store.hydratePhotos().catch((error) => console.error('Photos could not be loaded', error));
+  // Sync starts once the photos are back in memory, so a copy taken from the
+  // cloud keeps the pictures this device already has.
+  store
+    .hydratePhotos()
+    .catch((error) => console.error('Photos could not be loaded', error))
+    .finally(() => startSync());
   startNotificationChecks();
 }
 

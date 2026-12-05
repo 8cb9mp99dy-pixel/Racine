@@ -21,7 +21,7 @@ import {
 } from '../lib/logic/stats.js';
 import { contactStatus } from '../lib/logic/status.js';
 import { INTERACTION_TYPES, labelOf } from '../lib/labels.js';
-import { openContact } from '../ui/nav.js';
+import { openContact, setTab } from '../ui/nav.js';
 import { localMonthKey, todayYmd } from '../lib/dates.js';
 import { DataQuality } from './data-quality.js';
 import { SettingsPanel } from './settings.js';
@@ -29,6 +29,12 @@ import { Templates } from './templates.js';
 
 /** 'stats' | 'templates' | 'settings' */
 const state = { view: 'stats' };
+
+/** Opens Review on its Settings view (the sync badge leads here). */
+export function openReviewSettings() {
+  state.view = 'settings';
+  setTab('review');
+}
 
 on('review.view', (_e, _el, view) => {
   state.view = view;

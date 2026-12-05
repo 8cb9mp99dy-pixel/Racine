@@ -61,7 +61,8 @@ export function contactDisplayName(c) {
 
 export function Avatar(contact, size = 'md') {
   const sizeCls = size === 'sm' ? 'h-8 w-8 text-2xs' : size === 'lg' ? 'h-16 w-16 text-lg' : 'h-10 w-10 text-xs';
-  if (contact.photo) {
+  // A '@photo:…' marker is a photo still on its way from the cloud: initials until then.
+  if (typeof contact.photo === 'string' && contact.photo.startsWith('data:')) {
     return html`<img src="${contact.photo}" alt="" class="${cls(sizeCls, 'shrink-0 rounded-full object-cover', contact.deceased && 'grayscale')}">`;
   }
   const initials = (contact.first_name?.[0] ?? '?') + (contact.last_name?.[0] ?? '');

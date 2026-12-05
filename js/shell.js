@@ -7,7 +7,7 @@ import { Icon, Logo } from './ui/components.js';
 import { nav, push, setPaletteOpen, setTab } from './ui/nav.js';
 import { contacts } from './selectors.js';
 import { storageError } from './store.js';
-import { SyncBadge } from './ui/sync-badge.js';
+import { SyncBadge, SyncBanner } from './ui/sync-badge.js';
 import { stopAllVoice } from './ui/voice-note.js';
 import { MapScreen } from './screens/map.js';
 import { TodayScreen } from './screens/today.js';
@@ -135,6 +135,7 @@ export function App() {
       <div class="mb-3 flex justify-center lg:hidden">${Logo({ size: 44, title: 'Racine' })}</div>
       <div class="mx-auto w-full lg:max-w-6xl">
         ${StorageBanner()}
+        ${SyncBanner()}
         ${Screen()}
       </div>
     </main>

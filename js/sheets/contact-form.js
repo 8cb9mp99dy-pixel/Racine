@@ -181,7 +181,7 @@ export function ContactForm(overlay) {
     html`<div class="space-y-6">
       <div class="flex items-center gap-3">
         <button type="button" ${onClick('form.photo-pick')} class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-soft text-muted">
-          ${contact.photo ? html`<img src="${contact.photo}" alt="" class="h-full w-full object-cover">` : Icon('camera', { size: 22 })}
+          ${contact.photo?.startsWith?.('data:') ? html`<img src="${contact.photo}" alt="" class="h-full w-full object-cover">` : Icon('camera', { size: 22 })}
         </button>
         <input type="file" accept="image/*" class="hidden" ${onChange('form.photo')}>
         <div class="flex-1 space-y-2">

@@ -11,8 +11,37 @@ export const STORAGE_KEY = 'racine-v1';
 export const DEVICE_KEY = 'racine-device';
 export const SCHEMA_VERSION = 1;
 export const TABLES = ['contact', 'interaction', 'reminder', 'opportunity', 'connection', 'value_log'];
-/** Stands in for a photo in the stored JSON; the picture itself is in IndexedDB. */
+/**
+ * Stands in for a photo in the stored and synced JSON: '@photo:<hash>'. The
+ * picture itself is in IndexedDB (and, with sync on, in the cloud's photo
+ * table), so the document stays small. A contact whose photo is still a
+ * marker in memory has one that this device has not downloaded yet.
+ */
 const PHOTO_MARKER = '@photo';
+
+export function isPhotoMarker(value) {
+  return typeof value === 'string' && value.startsWith(PHOTO_MARKER);
+}
+
+const hashMemo = new Map();
+/** Short content hash of a photo data URL (two FNV-1a lanes, 16 hex digits). */
+export function photoHash(dataUrl) {
+  let cached = hashMemo.get(dataUrl);
+  if (cached) return cached;
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ dataUrl.length;
+  for (let i = 0; i < dataUrl.length; i++) {
+    const c = dataUrl.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+  }
+  cached = a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+  if (hashMemo.size > 2000) hashMemo.clear();
+  hashMemo.set(dataUrl, cached);
+  return cached;
+}
+
+const markerFor = (dataUrl) => `${PHOTO_MARKER}:${photoHash(dataUrl)}`;
 
 export function defaultData() {
   return {
@@ -91,21 +120,38 @@ export function load() {
   rev += 1;
 }
 
+/**
+ * Swaps markers for the pictures this device holds. A marker with a hash
+ * only resolves to a photo with that same hash; the bare '@photo' of
+ * documents saved before sync resolves to whatever is stored.
+ */
+function resolvePhotos() {
+  for (const c of data.tables.contact) {
+    if (!isPhotoMarker(c.photo)) continue;
+    const local = photosLoaded.get(c.id);
+    if (c.photo === PHOTO_MARKER) c.photo = local ?? null;
+    else if (local && c.photo === markerFor(local)) c.photo = local;
+  }
+}
+
 /** Puts the photos back into the contacts that had one. Runs once after load. */
 export async function hydratePhotos() {
-  const ids = data.tables.contact.filter((c) => c.photo === PHOTO_MARKER).map((c) => c.id);
+  const ids = data.tables.contact.filter((c) => isPhotoMarker(c.photo)).map((c) => c.id);
   if (ids.length === 0) return;
   photosLoaded = await photos.getMany(ids);
-  for (const c of data.tables.contact) {
-    if (c.photo === PHOTO_MARKER) c.photo = photosLoaded.get(c.id) ?? null;
-  }
+  resolvePhotos();
   emit();
 }
 
 function serialize(doc) {
   return JSON.stringify(doc, (key, value) =>
-    key === 'photo' && typeof value === 'string' && value.startsWith('data:') ? PHOTO_MARKER : value,
+    key === 'photo' && typeof value === 'string' && value.startsWith('data:') ? markerFor(value) : value,
   );
+}
+
+/** The document as stored and synced: photos as markers. */
+export function cloudDoc() {
+  return JSON.parse(serialize(data));
 }
 
 function writeLocal() {
@@ -125,7 +171,8 @@ async function writePhotos() {
   const seen = new Set();
   for (const c of data.tables.contact) {
     const photo = !c.deleted && typeof c.photo === 'string' && c.photo.startsWith('data:') ? c.photo : null;
-    if (photo) seen.add(c.id);
+    // A marker not downloaded yet: keep whatever picture is stored until it arrives.
+    if (photo || (!c.deleted && isPhotoMarker(c.photo))) seen.add(c.id);
     if (photo && photosLoaded.get(c.id) !== photo) {
       await photos.put(c.id, photo);
       photosLoaded.set(c.id, photo);
@@ -139,15 +186,49 @@ async function writePhotos() {
   }
 }
 
-/** Persists after any change. Every write in the app ends here. */
-export function save() {
-  data.updatedAt = nowIso();
+let saveHook = null;
+/** Called after every local edit (not after taking the cloud's copy) — sync listens here. */
+export function onLocalSave(fn) {
+  saveHook = fn;
+}
+
+function persist() {
   writeLocal();
   writePhotos().catch((error) => {
     storageError = error;
     emit();
   });
+}
+
+/** Persists after any change. Every write in the app ends here. */
+export function save() {
+  data.updatedAt = nowIso();
+  persist();
   emit();
+  saveHook?.();
+}
+
+/**
+ * Replaces the whole document with one from the cloud (or a merge). Photos
+ * this device already has are kept; the others stay markers until
+ * downloaded. Not a local edit, so sync is not told about it.
+ */
+export function replaceData(doc) {
+  data = migrate(structuredClone(doc));
+  resolvePhotos();
+  persist();
+  emit();
+}
+
+/** A downloaded photo, put in place only if it is the one the document expects. */
+export async function setLocalPhoto(id, dataUrl) {
+  const c = data.tables.contact.find((row) => row.id === id);
+  if (!c || c.photo !== markerFor(dataUrl)) return false;
+  await photos.put(id, dataUrl);
+  photosLoaded.set(id, dataUrl);
+  c.photo = dataUrl;
+  emit();
+  return true;
 }
 
 // ---------------------------------------------------------------- rows
