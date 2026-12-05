@@ -360,7 +360,13 @@ export function startSync() {
 
 /** Checks the project answers, then saves the settings and runs a first round. */
 export async function connect({ url, anonKey, secret }) {
-  const cfg = { url: normalizeUrl(url), anonKey: String(anonKey ?? '').trim(), secret: String(secret ?? '') };
+  // A long key copied from a chat or a web page often picks up a line break
+  // or spaces; a header with one makes fetch fail before reaching Supabase.
+  const cfg = {
+    url: normalizeUrl(String(url ?? '').replace(/\s+/g, '')),
+    anonKey: String(anonKey ?? '').replace(/\s+/g, ''),
+    secret: String(secret ?? '').trim(),
+  };
   if (!/^https:\/\/[^/]+$/.test(cfg.url)) throw new Error('The project URL looks like https://xxxx.supabase.co');
   if (!cfg.anonKey) throw new Error('Paste the anon (public) key.');
   if (cfg.secret.length < MIN_SECRET_LENGTH) throw new Error(`The secret must be at least ${MIN_SECRET_LENGTH} characters.`);

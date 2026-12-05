@@ -103,7 +103,7 @@ export function parseSetupCode(text) {
     if (at < 0) return null;
     const o = JSON.parse(fromBase64(raw.slice(at + SETUP_PREFIX.length)));
     if (!o?.u || !o?.k || !o?.s) return null;
-    return { url: normalizeUrl(o.u), anonKey: String(o.k).trim(), secret: String(o.s) };
+    return { url: normalizeUrl(o.u), anonKey: String(o.k).replace(/\s+/g, ''), secret: String(o.s) };
   } catch {
     return null;
   }
