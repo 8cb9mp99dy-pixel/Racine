@@ -5,6 +5,10 @@
 //   points: [{ lat, lng, count, key, label? }], selectedKey,
 //   select: ['handler', ...args]  — called with the tapped key (or null),
 //   height?, fill?, pick?: { lat, lng } | null,
+//   cover?: true — fill the slot at every size (the full-screen home globe),
+//   inset?: { top, right, bottom, left } | (w, h, desktop) => that — px
+//     hidden under floating panels:
+//     the sphere is centred in what is left, the buttons sit at its corner,
 //   pickTo?: ['handler', ...args] — tapping reports { lat, lng } instead.
 // d3-geo and topojson-client are vendored globals (window.d3, window.topojson).
 
@@ -105,25 +109,47 @@ function GlobeButton(action, label, children) {
 export function GlobeCanvas({ key, ...props }) {
   // With `fill`, the island's slot takes the pane's height too, so the
   // wrapper's lg:h-full resolves against the pane.
-  return island('globe', key, props, props.fill ? 'lg:h-full' : '');
+  return island('globe', key, props, wrapperHeight(props));
+}
+
+function wrapperHeight(props) {
+  return props.cover ? 'h-full' : props.fill ? 'lg:h-full' : '';
+}
+
+/** px hidden under floating panels; `inset` may be a function of (w, h, desktop). */
+function insetOf(g) {
+  const inset = g.props.inset;
+  if (typeof inset === 'function') return inset(g.size.w, g.size.h, window.innerWidth >= 1024) ?? null;
+  return inset ?? null;
+}
+
+/** The part of the canvas not under a floating panel: where the sphere is centred. */
+function frameOf(g) {
+  const { w, h } = g.size;
+  const inset = insetOf(g) ?? {};
+  const top = inset.top ?? 0;
+  const left = inset.left ?? 0;
+  const fw = Math.max(48, w - left - (inset.right ?? 0));
+  const fh = Math.max(48, h - top - (inset.bottom ?? 0));
+  return { cx: left + fw / 2, cy: top + fh / 2, w: fw, h: fh };
 }
 
 const globes = new WeakMap(); // element -> globe state
 
 function projectionOf(g) {
-  const { w, h } = g.size;
+  const { cx, cy, w, h } = frameOf(g);
   const { rotation, zoom } = g;
   if (g.props.mode === 'globe') {
     return window.d3
       .geoOrthographic()
-      .translate([w / 2, h / 2])
+      .translate([cx, cy])
       .scale(sphereRadius(w, h, zoom))
       .rotate([rotation[0], rotation[1]])
       .clipAngle(90);
   }
   return window.d3
     .geoNaturalEarth1()
-    .translate([w / 2 + rotation[0] * 2 * zoom, h / 2 + rotation[1] * 2 * zoom])
+    .translate([cx + rotation[0] * 2 * zoom, cy + rotation[1] * 2 * zoom])
     .scale(Math.max(1, (w / 6.1) * zoom));
 }
 
@@ -141,7 +167,9 @@ function resize(g) {
   if (el.clientWidth <= 0) return;
   const desktop = window.innerWidth >= 1024;
   let next;
-  if (g.props.fill && desktop && el.clientHeight > 0) {
+  if (g.props.cover && el.clientHeight > 0) {
+    next = { w: el.clientWidth, h: el.clientHeight };
+  } else if (g.props.fill && desktop && el.clientHeight > 0) {
     // The pane already has the right height; just occupy it.
     next = { w: el.clientWidth, h: el.clientHeight };
   } else {
@@ -178,6 +206,13 @@ function syncSpin(g) {
 }
 
 function syncButtons(g) {
+  const box = g.el.querySelector('[data-globe="buttons"]');
+  const inset = insetOf(g);
+  // Under floating panels the buttons move to the free area's bottom corner.
+  box.style.top = inset ? 'auto' : '';
+  box.style.right = inset ? `${(inset.right ?? 0) + 14}px` : '';
+  box.style.bottom = inset ? `${(inset.bottom ?? 0) + 14}px` : '';
+  for (const b of box.children) b.classList.toggle('glass', Boolean(inset));
   const spin = g.el.querySelector('[data-globe="spin"]');
   // Not `hidden`: the button's own `flex` class would override it.
   spin.style.display = g.props.mode === 'globe' ? '' : 'none';
@@ -201,9 +236,9 @@ function draw(g) {
   const projection = projectionOf(g);
   const palette = isDark() ? DARK : LIGHT;
   const path = window.d3.geoPath(projection, ctx);
-  const cx = size.w / 2;
-  const cy = size.h / 2;
-  const radius = sphereRadius(size.w, size.h, zoom);
+  const frame = frameOf(g);
+  const { cx, cy } = frame;
+  const radius = sphereRadius(frame.w, frame.h, zoom);
   if (!graticule) graticule = window.d3.geoGraticule10();
 
   ctx.clearRect(0, 0, size.w, size.h);
@@ -256,7 +291,7 @@ function draw(g) {
     // Pins scale with the drawn globe, so they read the same on a phone
     // and on a 700px desktop sphere.
     // One person is a small dot; a crowd grows slowly (by the square root).
-    const unit = Math.sqrt(Math.max(1, Math.min(size.w, size.h) / 340));
+    const unit = Math.sqrt(Math.max(1, Math.min(frame.w, frame.h) / 340));
     const r = Math.min((2.3 + Math.sqrt(point.count - 1) * 1.5) * unit, 14);
     ctx.beginPath();
     ctx.arc(xy[0], xy[1], r + 1.1 * unit, 0, Math.PI * 2);
@@ -298,7 +333,7 @@ function draw(g) {
       props.mode === 'globe' && window.d3.geoDistance([props.pick.lng, props.pick.lat], center) > Math.PI / 2;
     const xy = behind ? null : projection([props.pick.lng, props.pick.lat]);
     if (xy) {
-      const unit = Math.max(1, Math.min(size.w, size.h) / 340);
+      const unit = Math.max(1, Math.min(frame.w, frame.h) / 340);
       const r = 9 * unit;
       ctx.strokeStyle = palette.pinSelected;
       ctx.lineWidth = 2 * unit;
@@ -323,6 +358,29 @@ function draw(g) {
   }
 
   ctx.restore();
+}
+
+/** Turns the globe so a chosen place faces the viewer (picked from a list, it may be on the far side). */
+function flyTo(g, point) {
+  if (!point || g.props.mode !== 'globe') return;
+  const from = g.rotation;
+  // The short way round in longitude.
+  let dx = (-point.lng - from[0]) % 360;
+  if (dx > 180) dx -= 360;
+  if (dx < -180) dx += 360;
+  const to = [from[0] + dx, Math.max(-60, Math.min(60, -point.lat))];
+  g.spinning = false;
+  syncButtons(g);
+  syncSpin(g);
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / 650);
+    const e = 1 - Math.pow(1 - t, 3);
+    g.rotation = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+    draw(g);
+    if (t < 1 && g.alive && !g.drag) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** Calls the owner's handler named in props (['name', ...args]) with `value` last. */
@@ -352,7 +410,7 @@ function onPointerDown(g, e) {
 }
 
 function onPointerMove(g, e) {
-  if (!g.drag) return;
+  if (!g.drag || g.pinch != null) return;
   const { x, y } = pointerPos(g, e);
   const dx = x - g.drag.x;
   const dy = y - g.drag.y;
@@ -373,14 +431,15 @@ function onPointerUp(g, e) {
   g.drag = null;
   if (wasDrag) return;
   const { x, y } = pointerPos(g, e);
-  const { props, size, zoom, rotation } = g;
+  const { props, zoom, rotation } = g;
   const projection = projectionOf(g);
 
   if (props.pickTo) {
     // Outside the disc there is no globe to place a point on.
     if (props.mode === 'globe') {
-      const radius = sphereRadius(size.w, size.h, zoom);
-      if (Math.hypot(x - size.w / 2, y - size.h / 2) > radius) return;
+      const frame = frameOf(g);
+      const radius = sphereRadius(frame.w, frame.h, zoom);
+      if (Math.hypot(x - frame.cx, y - frame.cy) > radius) return;
     }
     const inverted = projection.invert?.([x, y]);
     if (
@@ -396,13 +455,14 @@ function onPointerUp(g, e) {
   }
 
   const center = props.mode === 'globe' ? [-rotation[0], -rotation[1]] : [0, 0];
+  const frame = frameOf(g);
   let best = null;
   for (const point of props.points) {
     if (props.mode === 'globe' && window.d3.geoDistance([point.lng, point.lat], center) > Math.PI / 2) continue;
     const xy = projection([point.lng, point.lat]);
     if (!xy) continue;
     const dist = Math.hypot(xy[0] - x, xy[1] - y);
-    const hit = 24 * Math.max(1, Math.min(size.w, size.h) / 340);
+    const hit = 24 * Math.max(1, Math.min(frame.w, frame.h) / 340);
     if (dist < hit && (!best || dist < best.dist)) best = { key: point.key, dist };
   }
   report(g, props.select, best?.key ?? null);
@@ -424,9 +484,9 @@ defineIsland('globe', {
     // With `fill`, this wrapper takes the pane's height so measuring it
     // gives the space available rather than the canvas's own last size.
     const el = document.createElement('div');
-    el.className = cls('relative w-full', props.fill && 'lg:h-full');
+    el.className = cls('relative w-full', wrapperHeight(props));
     el.innerHTML = String(html`<canvas style="width: 360px; height: 360px; touch-action: none"></canvas>
-      <div class="absolute right-0 top-0 flex flex-col gap-1.5">
+      <div data-globe="buttons" class="absolute right-0 top-0 flex flex-col gap-1.5">
         ${GlobeButton('zoom-in', 'Zoom in', '+')}
         ${GlobeButton('zoom-out', 'Zoom out', '−')}
         ${GlobeButton('spin', 'Pause rotation', '')}
@@ -438,6 +498,7 @@ defineIsland('globe', {
       size: { w: 360, h: 360 },
       rotation: [-8, -22],
       zoom: 1,
+      pinch: null,
       spinning: true,
       drag: null,
       raf: 0,
@@ -457,6 +518,38 @@ defineIsland('globe', {
     g.observer.observe(el);
     window.addEventListener('resize', () => resize(g), { signal });
 
+    // Trackpad scroll and pinch (Safari reports a pinch as a wheel with ctrlKey).
+    g.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+        g.zoom = Math.max(0.7, Math.min(8, g.zoom * Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0018))));
+        requestDraw(g);
+      },
+      { signal, passive: false },
+    );
+    // Two-finger pinch on iPhone/iPad (WebKit gesture events).
+    g.canvas.addEventListener(
+      'gesturestart',
+      (e) => {
+        e.preventDefault();
+        g.pinch = g.zoom;
+        g.drag = null;
+      },
+      { signal },
+    );
+    g.canvas.addEventListener(
+      'gesturechange',
+      (e) => {
+        e.preventDefault();
+        if (g.pinch == null) return;
+        g.zoom = Math.max(0.7, Math.min(8, g.pinch * e.scale));
+        requestDraw(g);
+      },
+      { signal },
+    );
+    g.canvas.addEventListener('gestureend', () => (g.pinch = null), { signal });
     g.canvas.addEventListener('pointerdown', (e) => onPointerDown(g, e), { signal });
     g.canvas.addEventListener('pointermove', (e) => onPointerMove(g, e), { signal });
     g.canvas.addEventListener('pointerup', (e) => onPointerUp(g, e), { signal });
@@ -493,8 +586,10 @@ defineIsland('globe', {
   update(el, props) {
     const g = globes.get(el);
     if (!g) return;
+    const newlySelected = props.selectedKey && props.selectedKey !== g.props.selectedKey;
     g.props = props;
-    el.className = cls('relative w-full', props.fill && 'lg:h-full');
+    if (newlySelected) flyTo(g, props.points.find((p) => p.key === props.selectedKey));
+    el.className = cls('relative w-full', wrapperHeight(props));
     observeAround(g);
     resize(g);
     syncButtons(g);

@@ -103,9 +103,3 @@ export function searchCountries(query, limit = 8) {
     const contains = all.filter((c) => !starts.includes(c) && c.name.toLowerCase().includes(q));
     return [...starts, ...contains].slice(0, limit);
 }
-/** The two regional-indicator letters a system draws as that country's flag. */
-export function flagGlyph(code) {
-    if (!code || !/^[A-Za-z]{2}$/.test(code))
-        return '';
-    return String.fromCodePoint(...[...code.toUpperCase()].map((ch) => 0x1f1a5 + ch.charCodeAt(0)));
-}

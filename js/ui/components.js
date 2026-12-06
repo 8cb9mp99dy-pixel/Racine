@@ -6,7 +6,7 @@ import { cls, html, invoke, on, onClick, onInput, onKeydown, raw } from './core.
 import { ICON_PATHS } from './icon-paths.js';
 import { LOGO_PATH } from './logo-path.js';
 import { STATUS_LABELS } from '../lib/labels.js';
-import { countryName, flagGlyph } from '../lib/geo.js';
+import { countryName } from '../lib/geo.js';
 
 export { STATUS_LABELS };
 
@@ -20,11 +20,14 @@ export function Logo({ size = 28, title = '', className = '' } = {}) {
   return html`<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="currentColor" class="${className}" ${title ? html`role="img" aria-label="${title}"` : raw('aria-hidden="true"')}><path d="${LOGO_PATH}"/></svg>`;
 }
 
+/** Round flags (circle-flags by HatScripts, MIT — assets/flags/LICENSE.md). */
+const FLAGS_BASE = new URL('../../assets/flags/', import.meta.url).href;
+
 /** A country as a small round flag (title = its name). */
 export function Flag(code, size = 16) {
-  const glyph = flagGlyph(code);
-  if (!glyph) return '';
-  return html`<span class="flag" style="width:${size}px;height:${size}px" title="${countryName(code)}" role="img" aria-label="${countryName(code)}"><span style="font-size:${Math.round(size * 1.9)}px">${glyph}</span></span>`;
+  if (!code || !/^[A-Za-z]{2}$/.test(code)) return '';
+  const name = countryName(code);
+  return html`<img class="flag" src="${FLAGS_BASE}${code.toLowerCase()}.svg" width="${size}" height="${size}" alt="${name}" title="${name}" loading="lazy" decoding="async" draggable="false">`;
 }
 
 export function Section({ title, action = '' }, children) {

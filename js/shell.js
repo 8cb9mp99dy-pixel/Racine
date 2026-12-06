@@ -22,6 +22,7 @@ import { PrepareMeeting } from './sheets/prepare-meeting.js';
 import { CommandPalette } from './ui/palette.js';
 import { InboxSheet } from './sheets/inbox.js';
 import { SettingsSheet, openSettings } from './screens/settings.js';
+import { globeLayout } from './lib/globe-layout.js';
 
 // Globe first: the map is the home screen. Line icons only — no emoji.
 const TABS = [
@@ -80,7 +81,12 @@ function InboxLink(className = '') {
 /** Desktop navigation. Hidden below lg, where the bottom tab bar takes over. */
 function SideNav() {
   const count = contacts().length;
-  return html`<aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
+  // Layout B of the globe runs the map under the sidebar, which then floats as glass.
+  const floating = nav.tab === 'map' && globeLayout() === 'immersive';
+  return html`<aside class="${cls(
+    'hidden w-60 shrink-0 flex-col px-4 py-6 lg:flex',
+    floating ? 'glass fixed bottom-3 left-3 top-3 z-20 rounded-[1.4rem]' : 'sticky top-0 h-screen border-r border-line bg-surface',
+  )}">
     <button type="button" ${onClick('nav.home')} aria-label="Racine — back to the globe" class="flex flex-col items-center px-2 text-center">
       ${Logo({ size: 72 })}
       <span class="mt-2 text-base font-semibold tracking-tight">Racine</span>
@@ -157,10 +163,10 @@ function StorageBanner() {
   </div>`;
 }
 
-function MobileInbox() {
+function MobileInbox(onMap) {
   const waiting = inboxContacts().length;
   if (!waiting) return '';
-  return html`<button type="button" ${onClick('nav.inbox')} aria-label="Inbox, ${waiting} waiting" class="relative flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft">
+  return html`<button type="button" ${onClick('nav.inbox')} aria-label="Inbox, ${waiting} waiting" class="${cls('relative flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft', onMap && 'glass')}">
     ${Icon('inbox', { size: 21 })}
     <span class="absolute right-0.5 top-0.5 min-w-[1.1rem] rounded-full bg-ink px-1 text-center text-[10px] font-semibold leading-[1.1rem] tabular-nums text-page">${waiting > 99 ? '99+' : waiting}</span>
   </button>`;
@@ -168,21 +174,22 @@ function MobileInbox() {
 
 export function App() {
   const Screen = SCREENS[nav.tab] ?? MapScreen;
+  // The globe is a fixed layer behind the page: the header and banners sit above it.
+  const onMap = nav.tab === 'map';
   return html`<div class="min-h-screen lg:flex">
     ${SideNav()}
     <main class="mx-auto w-full max-w-lg px-3 pb-24 lg:mx-0 lg:max-w-none lg:flex-1 lg:px-10 lg:pb-12 lg:pt-9" style="padding-top: max(env(safe-area-inset-top), 0.75rem)">
-      <div class="mb-3 grid grid-cols-[1fr_auto_1fr] items-center lg:hidden">
-        <div>${MobileInbox()}</div>
+      <div class="relative z-20 mb-3 grid grid-cols-[1fr_auto_1fr] items-center lg:hidden">
+        <div>${MobileInbox(onMap)}</div>
         <button type="button" ${onClick('nav.home')} aria-label="Racine — back to the globe">${Logo({ size: 44, title: 'Racine' })}</button>
         <div class="flex justify-end">
-          <button type="button" ${onClick('nav.settings')} aria-label="Settings" class="flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft">
+          <button type="button" ${onClick('nav.settings')} aria-label="Settings" class="${cls('flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-soft', onMap && 'glass')}">
             ${Icon('settings', { size: 21 })}
           </button>
         </div>
       </div>
-      <div class="${cls('mx-auto w-full', nav.tab === 'map' ? 'lg:max-w-none' : 'lg:max-w-6xl')}">
-        ${StorageBanner()}
-        ${SyncBanner()}
+      <div class="${cls('mx-auto w-full', onMap ? 'lg:max-w-none' : 'lg:max-w-6xl')}">
+        <div class="relative z-20">${StorageBanner()}${SyncBanner()}</div>
         ${Screen()}
       </div>
     </main>

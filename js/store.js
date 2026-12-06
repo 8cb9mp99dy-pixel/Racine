@@ -274,7 +274,7 @@ export function baseRow() {
 
 // ---------------------------------------------------------------- meta
 
-const DEVICE_META = new Set(['strict_local', 'notify_last_fired', 'theme']);
+const DEVICE_META = new Set(['strict_local', 'notify_last_fired', 'theme', 'globe_layout']);
 
 function readDevice() {
   try {
