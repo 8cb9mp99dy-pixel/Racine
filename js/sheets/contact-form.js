@@ -14,6 +14,7 @@ import {
   CIRCLE_ROLES,
   CLOSENESS,
   MET_CONTEXTS,
+  OPINIONS,
   SOCIALS,
   roleField,
   EDUCATION_LEVELS,
@@ -248,6 +249,14 @@ export function ContactForm(overlay) {
           ${Pills({ value: contact.circle, clearable: false, options: CIRCLES, change: (v) => onClick('form.circle', v) })}
           ${roles.length ? Pills({ value: contact[roleField(contact.circle)], options: roles, change: (v) => onClick('form.role', contact.circle, v) }) : ''}
           ${Field({ label: 'How close' }, Pills({ value: contact.closeness, options: CLOSENESS, change: (v) => onClick('form.set', 'closeness', v) }))}
+        </div>`,
+      )}
+
+      ${Section(
+        { title: 'What you think of them' },
+        html`<div class="space-y-3">
+          ${Pills({ value: contact.opinion, options: OPINIONS, change: (v) => onClick('form.set', 'opinion', v) })}
+          ${TextArea(contact, 'impression', 'min-h-16')}
         </div>`,
       )}
 

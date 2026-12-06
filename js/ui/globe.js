@@ -119,8 +119,10 @@ function wrapperHeight(props) {
 /** px hidden under floating panels; `inset` may be a function of (w, h, desktop). */
 function insetOf(g) {
   const inset = g.props.inset;
-  if (typeof inset === 'function') return inset(g.size.w, g.size.h, window.innerWidth >= 1024) ?? null;
-  return inset ?? null;
+  if (typeof inset !== 'function') return inset ?? null;
+  // A function may measure the page: once per redraw or resize, not every frame of the spin.
+  g.insetCache ??= inset(g.size.w, g.size.h, window.innerWidth >= 1024) ?? null;
+  return g.insetCache;
 }
 
 /** The part of the canvas not under a floating panel: where the sphere is centred. */
@@ -180,6 +182,7 @@ function resize(g) {
   }
   if (next.w === g.size.w && next.h === g.size.h) return;
   g.size = next;
+  g.insetCache = undefined;
   requestDraw(g);
 }
 
@@ -588,6 +591,7 @@ defineIsland('globe', {
     if (!g) return;
     const newlySelected = props.selectedKey && props.selectedKey !== g.props.selectedKey;
     g.props = props;
+    g.insetCache = undefined;
     if (newlySelected) flyTo(g, props.points.find((p) => p.key === props.selectedKey));
     el.className = cls('relative w-full', wrapperHeight(props));
     observeAround(g);

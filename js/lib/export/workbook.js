@@ -1,6 +1,7 @@
 import { db, withContactDefaults } from '../db.js';
 import { buildXlsx } from '../xlsx.js';
-import { CIRCLES, EDUCATION_LEVELS, ENERGIES, FAMILY_ROLES, GOAL_TYPES, INTERACTION_TYPES, LINK_TYPES, OCCUPATIONS, PIPELINES, PRIVACIES, CLOSENESS, labelOf, roleLabel, } from '../labels.js';
+import { CIRCLES, EDUCATION_LEVELS, ENERGIES, FAMILY_ROLES, GOAL_TYPES, LINK_TYPES, OCCUPATIONS, PIPELINES, PRIVACIES, CLOSENESS, MOODS, OPINIONS, labelOf, roleLabel, } from '../labels.js';
+import { interactionLabel } from '../interaction-types.js';
 import { contactStatus, daysSinceTouch, effectiveFrequencyDays } from '../logic/status.js';
 import { computeReciprocity, warmthScore } from '../logic/warmth.js';
 import { countryName } from '../geo.js';
@@ -47,7 +48,7 @@ export async function buildFullWorkbook(options = {}) {
     const identity = {
         name: 'People',
         columns: [
-            'First name', 'Last name', 'Nickname', 'Phone', 'Email', 'Circle', 'Role', 'Closeness', 'Status', 'Warmth',
+            'First name', 'Last name', 'Nickname', 'Phone', 'Email', 'Circle', 'Role', 'Closeness', 'What I think', 'Impression', 'Status', 'Warmth',
             'Days since contact', 'Contact rhythm (days)', 'Birthday', 'Deceased', 'Date of passing',
             'Privacy', 'Worth meeting again', 'Added on', 'Last updated',
         ],
@@ -62,6 +63,8 @@ export async function buildFullWorkbook(options = {}) {
                 labelOf(CIRCLES, c.circle),
                 roleLabel(c),
                 labelOf(CLOSENESS, c.closeness),
+                labelOf(OPINIONS, c.opinion),
+                c.impression ?? '',
                 STATUS_LABELS[contactStatus(c, last)],
                 warmthScore(c, interactionsByContact.get(c.id) ?? [], profile.interests),
                 c.deceased ? '' : daysSinceTouch(c, last),
@@ -145,13 +148,14 @@ export async function buildFullWorkbook(options = {}) {
     };
     const interactionSheet = {
         name: 'Interactions',
-        columns: ['Date', 'Name', 'Type', 'Initiated by', 'Summary', 'Notes', 'Awaiting reply', 'Planned'],
+        columns: ['Date', 'Name', 'Type', 'How it went', 'Initiated by', 'Summary', 'Notes', 'Awaiting reply', 'Planned'],
         rows: liveInteractions
             .sort((a, b) => b.date.localeCompare(a.date))
             .map((i) => [
             i.date.slice(0, 16).replace('T', ' '),
             name(i.contact_id),
-            labelOf(INTERACTION_TYPES, i.type),
+            interactionLabel(i.type),
+            labelOf(MOODS, i.mood),
             i.direction === 'me' ? 'Me' : i.direction === 'them' ? 'Them' : 'Mutual',
             i.summary ?? '',
             i.notes ?? '',

@@ -50,6 +50,8 @@ export function withContactDefaults(row) {
     to_meet_again: row.to_meet_again ?? false,
     role: row.role ?? null,
     closeness: row.closeness ?? null,
+    opinion: row.opinion ?? null,
+    impression: row.impression ?? null,
     origins: row.origins ?? [],
     met_city: row.met_city ?? null,
     met_country: row.met_country ?? null,

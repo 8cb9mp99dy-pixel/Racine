@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import { expect } from './expect.js';
 import { makeContact } from './test-utils.js';
-import { circleHint, inboxQueue, keepPatch, setAsidePatch } from '../js/lib/logic/inbox.js';
+import { circleHint, inboxQueue, keepPatch, lastTalkDate, lastTalkInteraction, setAsidePatch } from '../js/lib/logic/inbox.js';
 
 describe('inbox', () => {
   it('keeping someone takes them out of the inbox with your answers', () => {
@@ -35,5 +35,28 @@ describe('inbox', () => {
     expect(circleHint(makeContact({ last_name: 'Martin' }), 'Sam Martin')).toBe('family');
     expect(circleHint(makeContact({ last_name: 'Doe' }), 'Sam Martin')).toBeNull();
     expect(circleHint(makeContact({ last_name: 'Doe' }), '')).toBeNull();
+  });
+});
+
+describe('inbox — last time you talked', () => {
+  const now = new Date(2026, 11, 6, 9);
+  it('turns a rough answer into a date in the past', () => {
+    const d = new Date(lastTalkDate('month', now));
+    expect(d.getDate()).toBe(22);
+    expect(d.getMonth()).toBe(10);
+    expect(new Date(lastTalkDate('years', now)) < new Date(lastTalkDate('year', now))).toBe(true);
+  });
+  it('logs nothing for "never" or no answer', () => {
+    expect(lastTalkDate('never', now)).toBeNull();
+    expect(lastTalkInteraction('c1', {}, now)).toBeNull();
+    expect(lastTalkInteraction('c1', { when: 'never', type: 'call' }, now)).toBeNull();
+  });
+  it('carries type, mood and topic into the interaction', () => {
+    const row = lastTalkInteraction('c1', { when: 'week', type: 'coffee', mood: 'great', summary: '  New job ' }, now);
+    expect(row.contact_id).toBe('c1');
+    expect(row.type).toBe('coffee');
+    expect(row.mood).toBe('great');
+    expect(row.summary).toBe('New job');
+    expect(row.planned).toBe(false);
   });
 });

@@ -1,15 +1,17 @@
 // Log (or plan) an interaction with someone (port of LogInteraction.tsx).
 // Overlay: { kind: 'log', contactId, state }.
 
-import { html, on, onChange, onClick, onInput, raw, render } from '../ui/core.js';
-import { ChoiceGrid, Field, PrimaryButton, Sheet, inputCls } from '../ui/components.js';
+import { html, on, onChange, onClick, onInput, onKeydown, raw, render } from '../ui/core.js';
+import { ChoiceGrid, Field, Pills, PrimaryButton, Sheet, inputCls } from '../ui/components.js';
 import { VoiceNoteButton, stopVoice } from '../ui/voice-note.js';
 import { nav, pop } from '../ui/nav.js';
 import { reminders } from '../selectors.js';
 import { blankInteraction, blankReminder, saveInteraction, saveReminder, updateContact } from '../lib/api.js';
 import { addDays, toLocalInputValue, todayYmd } from '../lib/dates.js';
 import { detectPromises } from '../lib/logic/promises.js';
-import { INTERACTION_TYPES } from '../lib/labels.js';
+import { MOODS } from '../lib/labels.js';
+import { addInteractionType, interactionTypes } from '../lib/interaction-types.js';
+import { openSettings } from '../screens/settings.js';
 
 const voiceKey = (index) => `log-notes-${index}`;
 
@@ -35,6 +37,32 @@ on('log.patch', (_e, _el, index, field, value) => {
   s.row = { ...s.row, [field]: value };
   render();
 });
+
+on('log.mood', (_e, _el, index, value) => {
+  const s = stateAt(index);
+  if (!s) return;
+  s.row = { ...s.row, mood: value };
+  render();
+});
+
+on('log.newType', (_e, el, index) => {
+  const s = stateAt(index);
+  if (s) s.newType = el.value;
+});
+on('log.addType', (e, el, index) => {
+  if (e?.type === 'keydown' && e.key !== 'Enter') return;
+  e?.preventDefault?.();
+  const s = stateAt(index);
+  if (!s) return;
+  const input = el.closest('[data-type-adder]')?.querySelector('input');
+  const type = addInteractionType(input?.value ?? s.newType ?? '');
+  if (!type) return;
+  s.newType = '';
+  if (input) input.value = '';
+  s.row = { ...s.row, type };
+  render();
+});
+on('log.editTypes', () => openSettings('interactions'));
 
 on('log.date', (_e, el, index) => {
   const s = stateAt(index);
@@ -109,15 +137,21 @@ export function LogInteraction(overlay) {
   return Sheet(
     { title: 'Log interaction', close: onClick('log.close', index), scrollKey: `log:${index}` },
     html`<div class="space-y-6">
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-2xs font-medium uppercase tracking-[0.1em] text-muted">Type</span>
+          <button type="button" ${onClick('log.editTypes')} class="text-2xs text-muted underline-offset-2 hover:underline">Edit the list</button>
+        </div>
+        ${Pills({ value: row.type, clearable: false, options: interactionTypes(), change: (v) => onClick('log.patch', index, 'type', v) })}
+        <div class="flex gap-2" data-type-adder>
+          <input class="${inputCls}" data-key="log-${index}-newtype" placeholder="Another kind — Board games, Gym…" value="${state.newType ?? ''}" enterkeyhint="done" ${onInput('log.newType', index)} ${onKeydown('log.addType', index)}>
+          <button type="button" ${onClick('log.addType', index)} class="shrink-0 rounded-lg border border-line px-3 text-xs">Add</button>
+        </div>
+      </div>
+
       ${Field(
-        { label: 'Type' },
-        ChoiceGrid({
-          value: row.type,
-          clearable: false,
-          change: (v) => onClick('log.patch', index, 'type', v),
-          options: INTERACTION_TYPES,
-          columns: 4,
-        }),
+        { label: 'How did it go?' },
+        Pills({ value: row.mood ?? null, options: MOODS, change: (v) => onClick('log.mood', index, v) }),
       )}
 
       ${Field(

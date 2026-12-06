@@ -43,3 +43,41 @@ export function circleHint(contact, myName) {
   if (mine && theirs && mine === theirs) return 'family';
   return null;
 }
+
+/** "When did you last talk?" — rough on purpose: nobody remembers the date for 400 people. */
+export const LAST_TALK = [
+  ['week', 'This week'],
+  ['month', 'This month'],
+  ['months', 'A few months ago'],
+  ['year', 'This year'],
+  ['years', 'Over a year ago'],
+  ['never', 'Never really'],
+];
+const LAST_TALK_DAYS = { week: 3, month: 14, months: 75, year: 200, years: 540 };
+
+/** A date that fits the rough answer (noon, local), or null for "never" / no answer. */
+export function lastTalkDate(when, now = new Date()) {
+  const days = LAST_TALK_DAYS[when];
+  if (days == null) return null;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12);
+  return d.toISOString();
+}
+
+/**
+ * The interaction to log for the answer, so the person starts with a real
+ * "last contact" instead of looking never-contacted. Null when there is
+ * nothing to log.
+ */
+export function lastTalkInteraction(contactId, talk, now = new Date()) {
+  const date = lastTalkDate(talk?.when, now);
+  if (!date) return null;
+  return {
+    contact_id: contactId,
+    date,
+    type: talk.type || 'message',
+    mood: talk.mood ?? null,
+    summary: talk.summary?.trim() || null,
+    direction: 'mutual',
+    planned: false,
+  };
+}

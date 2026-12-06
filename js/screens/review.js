@@ -21,7 +21,7 @@ import {
   weeklyActivity,
 } from '../lib/logic/stats.js';
 import { contactStatus } from '../lib/logic/status.js';
-import { INTERACTION_TYPES, labelOf } from '../lib/labels.js';
+import { interactionLabel } from '../lib/interaction-types.js';
 import { openContact } from '../ui/nav.js';
 import { localMonthKey, todayYmd } from '../lib/dates.js';
 import { DataQuality } from './data-quality.js';
@@ -158,7 +158,7 @@ export function ReviewScreen() {
           {},
           BarList({
             data: mix.map((m) => ({
-              label: labelOf(INTERACTION_TYPES, m.label),
+              label: interactionLabel(m.label),
               value: m.count,
             })),
           }),

@@ -196,15 +196,38 @@ export const PRIVACIES = [
     ['private', 'Private'],
     ['sensitive', 'Sensitive'],
 ];
+/** The starting list; Settings → Interactions renames, adds or removes (js/lib/interaction-types.js). */
 export const INTERACTION_TYPES = [
     ['message', 'Message'],
     ['call', 'Call'],
+    ['video', 'Video call'],
     ['coffee', 'Coffee'],
+    ['meal', 'Lunch / dinner'],
+    ['drinks', 'Drinks'],
     ['meetup', 'Met up'],
+    ['party', 'Party'],
+    ['sport', 'Sport'],
+    ['trip', 'Trip'],
     ['event', 'Event'],
     ['gift', 'Gift'],
     ['milestone', 'Life event'],
     ['other', 'Other'],
+];
+/** How an interaction went. */
+export const MOODS = [
+    ['great', 'Great'],
+    ['good', 'Good'],
+    ['okay', 'Okay'],
+    ['meh', 'Meh'],
+    ['tense', 'Tense'],
+];
+/** What you think of someone, in your own words (never computed). Stored 1–5. */
+export const OPINIONS = [
+    [5, 'Love them'],
+    [4, 'Really like'],
+    [3, 'Like'],
+    [2, 'Mixed feelings'],
+    [1, 'Not a fan'],
 ];
 export function labelOf(pairs, value) {
     if (!value)

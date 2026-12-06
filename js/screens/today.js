@@ -16,7 +16,7 @@ import { contactStatus, daysOverdue, daysSinceTouch, isDormantImport, shouldNudg
 import { followUpSuggestions } from '../lib/logic/suggestions.js';
 import { daysUntilBirthday, formatDate, timeAgo, todayYmd } from '../lib/dates.js';
 import { completeReminder, resolvePlanned, saveInteraction } from '../lib/api.js';
-import { INTERACTION_TYPES, labelOf } from '../lib/labels.js';
+import { interactionLabel } from '../lib/interaction-types.js';
 import { openContact, push } from '../ui/nav.js';
 
 on('today.inbox', () => push({ kind: 'inbox' }));
@@ -402,7 +402,7 @@ function DebriefCard(interaction, contact) {
         ${Avatar(contact, 'sm')}
         <div class="min-w-0 flex-1">
           <div class="truncate text-sm">
-            ${labelOf(INTERACTION_TYPES, interaction.type)} with ${contactDisplayName(contact)}
+            ${interactionLabel(interaction.type)} with ${contactDisplayName(contact)}
           </div>
           <div class="text-2xs text-muted">
             Planned for ${formatDate(interaction.date)}${interaction.summary ? ` · ${interaction.summary}` : ''}

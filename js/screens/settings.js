@@ -3,12 +3,20 @@
 // import, export, reminders, privacy, maintenance. Overlay:
 // { kind: 'settings', state: { page } }.
 
-import { cls, html, on, onChange, onClick, onInput, raw, render } from '../ui/core.js';
+import { cls, html, on, onChange, onClick, onInput, onKeydown, raw, render } from '../ui/core.js';
 import { Card, Field, GhostButton, Icon, PrimaryButton, Section, Segmented, Sheet, TagInput, inputCls } from '../ui/components.js';
 import { nav, pop, push } from '../ui/nav.js';
 import { archivedContacts, contacts as keptContacts, inboxContacts } from '../selectors.js';
 import { deleteContact } from '../lib/api.js';
 import { THEMES, setTheme, themeChoice } from '../lib/theme.js';
+import {
+  addInteractionType,
+  interactionTypes,
+  removeInteractionType,
+  renameInteractionType,
+  resetInteractionTypes,
+} from '../lib/interaction-types.js';
+import { INTERACTION_TYPES } from '../lib/labels.js';
 import { SAMPLE_VCF } from '../lib/sample-contacts.js';
 import { loadConfig } from '../sync.js';
 import { syncStatus } from '../ui/sync-badge.js';
@@ -253,6 +261,64 @@ function AppearancePage() {
   );
 }
 
+// Interaction types: names being typed are drafts until you leave the
+// field, so a sync redraw never undoes a half-typed rename.
+const typeDrafts = new Map();
+on('settings.typeDraft', (_e, el, id) => typeDrafts.set(id, el.value));
+on('settings.typeRename', (_e, el, id) => {
+  typeDrafts.delete(id);
+  renameInteractionType(id, el.value);
+  render();
+});
+on('settings.typeRemove', (_e, _el, id, label) => {
+  if (interactionTypes().length <= 1) return;
+  if (!window.confirm(`Remove “${label}” from the list? Interactions already logged keep it.`)) return;
+  removeInteractionType(id);
+  render();
+});
+on('settings.typeNew', (_e, el) => {
+  state.newType = el.value;
+});
+on('settings.typeAdd', (e, el) => {
+  if (e?.type === 'keydown' && e.key !== 'Enter') return;
+  e?.preventDefault?.();
+  const input = el.closest('[data-type-adder]')?.querySelector('input');
+  if (!addInteractionType(input?.value ?? state.newType ?? '')) return;
+  state.newType = '';
+  if (input) input.value = '';
+  render();
+});
+on('settings.typeReset', () => {
+  if (!window.confirm('Go back to the original list of interaction types?')) return;
+  typeDrafts.clear();
+  resetInteractionTypes();
+  render();
+});
+
+function InteractionsPage() {
+  const types = interactionTypes();
+  const custom = types !== INTERACTION_TYPES;
+  return html`<div class="space-y-3">
+    <p class="px-0.5 text-xs leading-relaxed text-muted">
+      The kinds of moment you log with people. Rename them, remove the ones you never use, add
+      your own. Shared by all your devices.
+    </p>
+    <div class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+      ${types.map(
+        ([id, label]) => html`<div class="flex items-center gap-2 px-3 py-2">
+          <input class="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none" data-key="settings-type-${id}" value="${typeDrafts.get(id) ?? label}" aria-label="Name of ${label}" ${onInput('settings.typeDraft', id)} ${onChange('settings.typeRename', id)}>
+          <button type="button" ${onClick('settings.typeRemove', id, label)} aria-label="Remove ${label}" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-soft">${Icon('close', { size: 14 })}</button>
+        </div>`,
+      )}
+    </div>
+    <div class="flex gap-2" data-type-adder>
+      <input class="${inputCls}" data-key="settings-type-new" placeholder="New type — Board games, Gym, Concert…" value="${state.newType ?? ''}" enterkeyhint="done" ${onInput('settings.typeNew')} ${onKeydown('settings.typeAdd')}>
+      ${PrimaryButton({ className: 'shrink-0', click: onClick('settings.typeAdd') }, 'Add')}
+    </div>
+    ${custom ? html`<button type="button" ${onClick('settings.typeReset')} class="px-0.5 text-2xs text-muted underline-offset-2 hover:underline">Back to the original list</button>` : ''}
+  </div>`;
+}
+
 function ProfilePage() {
   const profile = storedProfile();
   return Card(
@@ -449,6 +515,7 @@ function pages() {
     ['appearance', 'Appearance', 'contrast', theme, AppearancePage],
     ['profile', 'Your profile', 'people', storedProfile().name || 'Name, city, interests', ProfilePage],
     ['sync', 'Cloud sync', 'globe', strictLocal() ? 'Off (strict mode)' : loadConfig() ? SYNC_LABELS[syncStatus()] ?? 'On' : 'Off', SyncPage],
+    ['interactions', 'Interaction types', 'message', `${interactionTypes().length} kinds — Coffee, Call, Party…`, InteractionsPage],
     ['import', 'Import contacts', 'download', waiting ? `${waiting} waiting in the Inbox` : 'iPhone, Mac, iCloud, LinkedIn', ImportPage],
     ['export', 'Export & backup', 'upload', 'Excel, JSON, CSV', ExportPage],
     ['reminders', 'Reminders', 'clock', notify.enabled && notificationPermission() === 'granted' ? 'On' : 'Off', RemindersPage],

@@ -51,6 +51,8 @@ export function makeContact(over = {}) {
         deceased_date: null,
         role: null,
         closeness: null,
+        opinion: null,
+        impression: null,
         origins: [],
         met_city: null,
         met_country: null,

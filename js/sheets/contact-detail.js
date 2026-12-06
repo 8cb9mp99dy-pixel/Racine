@@ -10,6 +10,7 @@ import {
   Avatar,
   Card,
   Chip,
+  Pills,
   STATUS_LABELS,
   Section,
   Sheet,
@@ -39,14 +40,14 @@ import { activityIdeas, followUpSuggestions, reconnectPretexts } from '../lib/lo
 import { computeReciprocity, warmthScore } from '../lib/logic/warmth.js';
 import { countryName } from '../lib/geo.js';
 import { Flag, Icon } from '../ui/components.js';
-import { CLOSENESS, SOCIALS, roleLabel, roleOf, socialUrl } from '../lib/labels.js';
+import { CLOSENESS, MOODS, OPINIONS, SOCIALS, roleLabel, roleOf, socialUrl } from '../lib/labels.js';
+import { interactionLabel } from '../lib/interaction-types.js';
 import {
   CIRCLES,
   EDUCATION_LEVELS,
   ENERGIES,
   FAMILY_ROLES,
   GOAL_TYPES,
-  INTERACTION_TYPES,
   LINK_TYPES,
   OCCUPATIONS,
   PIPELINES,
@@ -246,6 +247,15 @@ on('detail.followedUp', (_e, _el, connectionId) => {
 on('detail.removeLink', (_e, _el, connectionId) => void softDelete('connection', connectionId));
 
 // Timeline
+on('detail.opinion', (_e, _el, id, value) => void updateContact(id, { opinion: value }));
+// Typed text is kept as a draft so a redraw (sync runs every few seconds)
+// never puts back the old words mid-sentence; it is saved on leaving the field.
+const impressionDrafts = new Map();
+on('detail.impressionDraft', (_e, el, id) => impressionDrafts.set(id, el.value));
+on('detail.impression', async (_e, el, id) => {
+  await updateContact(id, { impression: el.value.trim() ? el.value : null });
+  impressionDrafts.delete(id);
+});
 on('detail.removeInteraction', (_e, _el, interactionId) => {
   if (window.confirm('Delete this entry?')) void softDelete('interaction', interactionId);
 });
@@ -434,11 +444,18 @@ export function ContactDetail(overlay) {
           )
         : ''}
 
+      ${Card(
+        { className: 'mb-6 space-y-2.5' },
+        html`<div class="text-2xs uppercase tracking-[0.1em] text-muted">What you think of them</div>
+          ${Pills({ value: contact.opinion, options: OPINIONS, change: (v) => onClick('detail.opinion', contact.id, v) })}
+          <textarea class="${inputCls} min-h-14" data-key="${key('impression')}" placeholder="In a few words: funny, generous, always late…" ${onInput('detail.impressionDraft', contact.id)} ${onChange('detail.impression', contact.id)}>\n${impressionDrafts.get(contact.id) ?? contact.impression ?? ''}</textarea>`,
+      )}
+
       ${last
         ? Card(
             { className: 'mb-6' },
-            html`<div class="text-2xs uppercase tracking-[0.1em] text-muted">Last exchange · ${timeAgo(last.date)}</div>
-              <div class="mt-1.5 text-sm">${last.summary || last.notes || labelOf(INTERACTION_TYPES, last.type)}</div>
+            html`<div class="text-2xs uppercase tracking-[0.1em] text-muted">Last exchange · ${timeAgo(last.date)}${last.mood ? ` · ${labelOf(MOODS, last.mood)}` : ''}</div>
+              <div class="mt-1.5 text-sm">${last.summary || last.notes || interactionLabel(last.type)}</div>
               ${(contact.last_topic || last.summary) && !contact.deceased
                 ? html`<div class="mt-2 text-2xs text-muted">
                     Next: ask how “${(last.summary || contact.last_topic).slice(0, 60)}” turned out.
@@ -703,12 +720,12 @@ export function ContactDetail(overlay) {
                     html`<div class="flex items-start gap-3">
                       <div class="min-w-0 flex-1">
                         <div class="text-sm">
-                          ${i.summary || labelOf(INTERACTION_TYPES, i.type)}
+                          ${i.summary || interactionLabel(i.type)}
                           ${i.planned ? html`<span class="ml-2 rounded border border-line px-1.5 py-0.5 text-2xs text-muted">planned</span>` : ''}
                           ${i.needs_reply ? html`<span class="ml-2 rounded border border-line px-1.5 py-0.5 text-2xs text-muted">awaiting reply</span>` : ''}
                         </div>
                         ${i.notes ? html`<div class="mt-1 whitespace-pre-wrap text-2xs leading-relaxed text-muted">${i.notes}</div>` : ''}
-                        <div class="mt-1 text-2xs text-muted opacity-70">${labelOf(INTERACTION_TYPES, i.type)} · ${formatDate(i.date)}</div>
+                        <div class="mt-1 text-2xs text-muted opacity-70">${[interactionLabel(i.type), i.mood ? labelOf(MOODS, i.mood) : null, formatDate(i.date)].filter(Boolean).join(' · ')}</div>
                       </div>
                       <button type="button" ${onClick('detail.removeInteraction', i.id)} class="text-2xs text-muted">Remove</button>
                     </div>`,

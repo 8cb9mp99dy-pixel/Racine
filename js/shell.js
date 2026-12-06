@@ -22,7 +22,6 @@ import { PrepareMeeting } from './sheets/prepare-meeting.js';
 import { CommandPalette } from './ui/palette.js';
 import { InboxSheet } from './sheets/inbox.js';
 import { SettingsSheet, openSettings } from './screens/settings.js';
-import { globeLayout } from './lib/globe-layout.js';
 
 // Globe first: the map is the home screen. Line icons only — no emoji.
 const TABS = [
@@ -81,8 +80,8 @@ function InboxLink(className = '') {
 /** Desktop navigation. Hidden below lg, where the bottom tab bar takes over. */
 function SideNav() {
   const count = contacts().length;
-  // Layout B of the globe runs the map under the sidebar, which then floats as glass.
-  const floating = nav.tab === 'map' && globeLayout() === 'immersive';
+  // On the globe the map runs under the sidebar, which then floats as glass.
+  const floating = nav.tab === 'map';
   return html`<aside class="${cls(
     'hidden w-60 shrink-0 flex-col px-4 py-6 lg:flex',
     floating ? 'glass fixed bottom-3 left-3 top-3 z-20 rounded-[1.4rem]' : 'sticky top-0 h-screen border-r border-line bg-surface',

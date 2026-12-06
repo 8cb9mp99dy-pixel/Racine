@@ -3,18 +3,43 @@
 // them from — then Keep, Set aside or Later. A list view sorts many at
 // once; set-aside people can be brought back. Overlay: { kind: 'inbox', state }.
 
-import { cls, html, on, onClick, onInput, render } from '../ui/core.js';
-import { Avatar, Flag, GhostButton, Icon, Pills, PrimaryButton, Segmented, Sheet, TagInput, contactDisplayName, inputCls } from '../ui/components.js';
+import { cls, html, on, onChange, onClick, onInput, onKeydown, raw, render } from '../ui/core.js';
+import { Avatar, Field, Flag, GhostButton, Icon, Pills, PrimaryButton, Segmented, Sheet, TagInput, contactDisplayName, inputCls } from '../ui/components.js';
 import { CityPicker } from '../ui/city-picker.js';
 import { nav, pop, push } from '../ui/nav.js';
 import * as sel from '../selectors.js';
-import { saveContact } from '../lib/api.js';
+import { blankInteraction, saveContact, saveInteraction, softDelete } from '../lib/api.js';
 import { putRows } from '../store.js';
+import { resizeToDataUrl } from '../lib/media.js';
+import { addInteractionType, interactionTypes } from '../lib/interaction-types.js';
 import { nowIso } from '../lib/id.js';
 import { formatBirthday } from '../lib/dates.js';
-import { countryName } from '../lib/geo.js';
-import { backToInboxPatch, circleHint, inboxQueue, keepPatch, setAsidePatch } from '../lib/logic/inbox.js';
-import { CIRCLES, CIRCLE_ROLES, CLOSENESS, MET_CONTEXTS, SOCIALS, labelOf, roleField } from '../lib/labels.js';
+import { countryName, searchCountries } from '../lib/geo.js';
+import { LAST_TALK, backToInboxPatch, circleHint, inboxQueue, keepPatch, lastTalkInteraction, setAsidePatch } from '../lib/logic/inbox.js';
+import {
+  CIRCLES,
+  CIRCLE_ROLES,
+  CLOSENESS,
+  EDUCATION_LEVELS,
+  MET_CONTEXTS,
+  MOODS,
+  OCCUPATIONS,
+  OPINIONS,
+  SOCIALS,
+  roleField,
+} from '../lib/labels.js';
+
+const DEFAULT_FOLDED = ['name', 'reach', 'work', 'notes', 'rhythm'];
+
+/** How often to be in touch, in days (the contact's frequency_days). */
+const RHYTHMS = [
+  [7, 'Weekly'],
+  [14, 'Every 2 weeks'],
+  [30, 'Monthly'],
+  [90, 'Every 3 months'],
+  [180, 'Twice a year'],
+  [365, 'Yearly'],
+];
 
 function current() {
   return nav.overlays.findLast((o) => o.kind === 'inbox');
@@ -28,6 +53,11 @@ function stateOf() {
   s.answers ??= {};
   s.selected ??= new Set();
   s.query ??= '';
+  /** Last-talk answers per person — they become an interaction, not contact fields. */
+  s.talk ??= {};
+  s.originQuery ??= {};
+  /** Sections folded away; remembered from one person to the next. */
+  s.folded ??= new Set(DEFAULT_FOLDED);
   return s;
 }
 
@@ -73,13 +103,100 @@ on('inbox.tags', (_e, _el, id, tags) => answer(id, { tags }));
 on('inbox.place', (_e, _el, id, p) => answer(id, { city: p.city, country: p.country, lat: p.lat, lng: p.lng }));
 on('inbox.meetAgain', (_e, _el, id) => answer(id, { to_meet_again: !(answersFor(id).to_meet_again ?? sel.contact(id)?.to_meet_again) }));
 
+/** Any field from a pill or picker: re-render so the choice shows. */
+on('inbox.set', (_e, _el, id, field, value) => answer(id, { [field]: value }));
+/** Typed text: stored as you type, no redraw (the field keeps its caret). */
+on('inbox.text', (_e, el, id, field) => {
+  const value = el.value.trim() ? el.value : null;
+  if (field === 'first_name' && !value) return;
+  answersFor(id)[field] = value;
+});
+on('inbox.placeAt', (_e, _el, id, prefix, p) =>
+  answer(id, { [`${prefix}city`]: p.city, [`${prefix}country`]: p.country, [`${prefix}lat`]: p.lat, [`${prefix}lng`]: p.lng }),
+);
+on('inbox.social', (_e, el, id, kind) => {
+  const socials = { ...(sel.contact(id)?.socials ?? {}), ...(answersFor(id).socials ?? {}) };
+  if (el.value.trim()) socials[kind] = el.value.trim();
+  else delete socials[kind];
+  answersFor(id).socials = socials;
+});
+on('inbox.originQuery', (_e, el, id) => {
+  stateOf().originQuery[id] = el.value;
+  render();
+});
+on('inbox.originAdd', (_e, _el, id, code) => {
+  const s = stateOf();
+  const origins = answersFor(id).origins ?? sel.contact(id)?.origins ?? [];
+  if (!origins.includes(code)) answersFor(id).origins = [...origins, code];
+  s.originQuery[id] = '';
+  render();
+});
+on('inbox.originRemove', (_e, _el, id, code) => {
+  const origins = answersFor(id).origins ?? sel.contact(id)?.origins ?? [];
+  answer(id, { origins: origins.filter((o) => o !== code) });
+});
+on('inbox.photoPick', (_e, el) => {
+  el.parentElement.querySelector('input[type="file"]')?.click();
+});
+on('inbox.photo', async (_e, el, id) => {
+  const file = el.files?.[0];
+  if (!file) return;
+  const photo = await resizeToDataUrl(file);
+  el.value = '';
+  answer(id, { photo });
+});
+on('inbox.fold', (_e, _el, section) => {
+  const s = stateOf();
+  if (s.folded.has(section)) s.folded.delete(section);
+  else s.folded.add(section);
+  render();
+});
+
+// Last time you talked: rough answers, logged as an interaction on Keep.
+function talkFor(id) {
+  const s = stateOf();
+  s.talk[id] ??= {};
+  return s.talk[id];
+}
+on('inbox.talk', (_e, _el, id, field, value) => {
+  Object.assign(talkFor(id), { [field]: value });
+  render();
+});
+on('inbox.talkText', (_e, el, id) => {
+  talkFor(id).summary = el.value || null;
+});
+on('inbox.newType', (_e, el, id) => {
+  const s = stateOf();
+  s.newType = el.value;
+});
+on('inbox.addType', (e, el, id) => {
+  if (e?.type === 'keydown' && e.key !== 'Enter') return;
+  e?.preventDefault?.();
+  const s = stateOf();
+  const input = el.closest('[data-type-adder]')?.querySelector('input');
+  const label = (input?.value ?? s.newType ?? '').trim();
+  if (!label) return;
+  const type = addInteractionType(label);
+  s.newType = '';
+  if (input) input.value = '';
+  Object.assign(talkFor(id), { type });
+  render();
+});
+
 on('inbox.keep', async (_e, _el, id) => {
   const s = stateOf();
   const c = sel.contact(id);
   if (!s || !c) return;
   remember(s, c, `Kept ${contactDisplayName(c)}`);
   await saveContact(keepPatch(c, s.answers[id]), false);
+  const talk = lastTalkInteraction(id, s.talk[id]);
+  if (talk) {
+    const row = blankInteraction(id, talk);
+    await saveInteraction(row, true);
+    s.undo.interactionId = row.id;
+  }
   delete s.answers[id];
+  delete s.talk[id];
   s.skipped.delete(id);
 });
 on('inbox.aside', async (_e, _el, id) => {
@@ -100,8 +217,9 @@ on('inbox.later', (_e, _el, id) => {
 on('inbox.undo', async () => {
   const s = stateOf();
   if (!s?.undo) return;
-  const { before } = s.undo;
+  const { before, interactionId } = s.undo;
   s.undo = null;
+  if (interactionId) await softDelete('interaction', interactionId);
   await saveContact(before, false);
 });
 on('inbox.full', (_e, _el, id) => {
@@ -194,6 +312,47 @@ function Question(title, body) {
   </div>`;
 }
 
+/** A group of questions that folds away; folded groups stay folded for the next person. */
+function Group(s, id, title, body, summary = '') {
+  const folded = s.folded.has(id);
+  return html`<section class="rounded-2xl border border-line bg-surface">
+    <button type="button" ${onClick('inbox.fold', id)} aria-expanded="${folded ? 'false' : 'true'}" class="flex w-full items-center gap-2 px-4 py-3 text-left">
+      <span class="flex-1 text-sm font-medium">${title}</span>
+      ${folded && summary ? html`<span class="max-w-[50%] truncate text-2xs text-muted">${summary}</span>` : ''}
+      ${Icon(folded ? 'chevron-down' : 'chevron-up', { size: 15, className: 'shrink-0 text-muted' })}
+    </button>
+    ${folded ? '' : html`<div class="space-y-4 border-t border-line px-4 pb-4 pt-3.5">${body}</div>`}
+  </section>`;
+}
+
+function Text(id, merged, field, { placeholder = '', type = 'text', label = '', inputmode = '' } = {}) {
+  const input = html`<input type="${type}" class="${inputCls}" data-key="inbox-${field}-${id}" ${placeholder ? html`placeholder="${placeholder}"` : ''} ${inputmode ? html`inputmode="${inputmode}"` : ''} value="${merged[field] ?? ''}" ${onInput('inbox.text', id, field)}>`;
+  return label ? Field({ label }, input) : input;
+}
+
+function Suggestions(items, active, click) {
+  if (!items.length) return '';
+  return html`<div class="flex flex-wrap gap-1.5">
+    ${items.map(
+      (p) => html`<button type="button" ${click(active === p ? null : p)} class="${cls(
+        'rounded-full border px-2.5 py-1 text-2xs transition-colors',
+        active === p ? 'border-ink bg-ink text-page' : 'border-dashed border-line text-muted',
+      )}">${p}</button>`,
+    )}
+  </div>`;
+}
+
+function PhotoButton(c, merged) {
+  const photo = typeof merged.photo === 'string' && merged.photo.startsWith('data:') ? merged.photo : null;
+  return html`<div class="relative shrink-0">
+    <button type="button" ${onClick('inbox.photoPick')} aria-label="${photo ? 'Change photo' : 'Add a photo'}" class="relative block h-16 w-16 overflow-hidden rounded-full">
+      ${photo ? html`<img src="${photo}" alt="" class="h-full w-full object-cover">` : Avatar(c, 'lg')}
+      <span class="absolute inset-x-0 bottom-0 flex h-5 items-center justify-center bg-ink/55 text-page">${Icon('camera', { size: 11, strokeWidth: 2 })}</span>
+    </button>
+    <input type="file" accept="image/*" class="hidden" data-key="inbox-photo-${c.id}" ${onChange('inbox.photo', c.id)}>
+  </div>`;
+}
+
 function SortCard(s, inbox) {
   const c = front();
   if (!c) {
@@ -204,73 +363,224 @@ function SortCard(s, inbox) {
       ${GhostButton({ className: 'mt-3', click: onClick('inbox.close') }, 'Done')}
     </div>`;
   }
-  const a = answersFor(c.id);
+  const id = c.id;
+  const a = answersFor(id);
   const merged = { ...c, ...a };
+  const talk = talkFor(id);
   const roles = CIRCLE_ROLES[merged.circle] ?? [];
   const role = merged[roleField(merged.circle)];
   const hint = circleHint(c, sel.profile().name);
-  const later = s.skipped.has(c.id);
-  const places = sel.metPlaces().slice(0, 6);
+  const later = s.skipped.has(id);
+  const places = sel.metPlaces().slice(0, 8);
+  const types = interactionTypes();
+  const originQuery = s.originQuery[id] ?? '';
+  const originMatches = searchCountries(originQuery, 6).filter((x) => !merged.origins.includes(x.code));
+  const studies = merged.occupation === 'student' || merged.occupation === 'minor';
 
-  return html`<div class="space-y-6">
+  return html`<div class="space-y-3">
     <div class="rounded-2xl border border-line bg-surface p-4">
       <div class="flex items-center gap-3">
-        ${Avatar(c, 'lg')}
+        ${PhotoButton(c, merged)}
         <div class="min-w-0 flex-1">
-          <div class="truncate text-lg font-semibold leading-tight">${contactDisplayName(c)}</div>
+          <div class="truncate text-lg font-semibold leading-tight">${contactDisplayName(merged)}</div>
           <div class="mt-0.5 flex items-center gap-1.5 text-2xs text-muted">
-            ${c.country ? Flag(c.country, 12) : ''}
+            ${merged.country ? Flag(merged.country, 12) : ''}
             <span>${c.imported_from === 'linkedin' ? 'From LinkedIn' : c.imported_from === 'sample' ? 'Sample contact' : 'From your contacts'}${later ? ' · left for later' : ''}</span>
           </div>
         </div>
-        <button type="button" ${onClick('inbox.full', c.id)} class="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-2xs text-muted">All fields</button>
       </div>
       ${Facts(c)}
     </div>
 
-    ${Question(
-      'Who are they to you?',
-      html`${Pills({ value: merged.circle, clearable: false, options: CIRCLES, change: (v) => onClick('inbox.circle', c.id, v) })}
+    ${Group(
+      s,
+      'who',
+      'Who they are to you',
+      html`${Pills({ value: merged.circle, clearable: false, options: CIRCLES, change: (v) => onClick('inbox.circle', id, v) })}
         ${hint && hint !== merged.circle ? html`<p class="text-2xs text-muted">Same last name as you — family?</p>` : ''}
-        ${roles.length
-          ? html`<div class="pt-1">${Pills({ value: role, options: roles, change: (v) => onClick('inbox.role', c.id, merged.circle, v) })}</div>`
-          : ''}`,
+        ${roles.length ? Pills({ value: role, options: roles, change: (v) => onClick('inbox.role', id, merged.circle, v) }) : ''}
+        ${Question('How close are you?', Pills({ value: merged.closeness, options: CLOSENESS, change: (v) => onClick('inbox.closeness', id, v) }))}`,
     )}
 
-    ${Question('How close are you?', Pills({ value: merged.closeness, options: CLOSENESS, change: (v) => onClick('inbox.closeness', c.id, v) }))}
+    ${Group(
+      s,
+      'think',
+      'What you think of them',
+      html`${Pills({ value: merged.opinion, options: OPINIONS, change: (v) => onClick('inbox.set', id, 'opinion', v) })}
+        <textarea class="${inputCls} min-h-16" data-key="inbox-impression-${id}" placeholder="In a few words: funny, generous, always late, great listener…" ${onInput('inbox.text', id, 'impression')}>\n${merged.impression ?? ''}</textarea>`,
+      OPINIONS.find(([v]) => v === merged.opinion)?.[1] ?? '',
+    )}
+
+    ${Group(
+      s,
+      'talk',
+      'Last time you talked',
+      html`${Pills({ value: talk.when ?? null, options: LAST_TALK, change: (v) => onClick('inbox.talk', id, 'when', v) })}
+        ${talk.when && talk.when !== 'never'
+          ? html`${Question(
+                'How',
+                html`${Pills({ value: talk.type ?? null, options: types, change: (v) => onClick('inbox.talk', id, 'type', v) })}
+                  <div class="flex gap-2" data-type-adder>
+                    <input class="${inputCls}" data-key="inbox-newtype" placeholder="Another kind — Board games, Gym…" value="${s.newType ?? ''}" ${onInput('inbox.newType', id)} ${onKeydown('inbox.addType', id)} enterkeyhint="done">
+                    <button type="button" ${onClick('inbox.addType', id)} class="shrink-0 rounded-lg border border-line px-3 text-xs">Add</button>
+                  </div>`,
+              )}
+              ${Question('How did it go?', Pills({ value: talk.mood ?? null, options: MOODS, change: (v) => onClick('inbox.talk', id, 'mood', v) }))}
+              <input class="${inputCls}" data-key="inbox-talk-${id}" placeholder="What you talked about (optional)" value="${talk.summary ?? ''}" ${onInput('inbox.talkText', id)}>`
+          : ''}`,
+      LAST_TALK.find(([v]) => v === talk.when)?.[1] ?? '',
+    )}
 
     ${merged.circle !== 'family'
-      ? Question(
-          'Where do you know them from?',
-          html`${Pills({ value: merged.met_context, options: MET_CONTEXTS.map((m) => [m, m]), change: (v) => onClick('inbox.context', c.id, v) })}
-            <input class="${inputCls}" data-key="inbox-met-${c.id}" placeholder="Place, school, event… (optional)" value="${merged.met_place ?? ''}" ${onInput('inbox.metPlace', c.id)}>
-            ${places.length
-              ? html`<div class="flex flex-wrap gap-1.5">
-                  ${places.map(
-                    (p) => html`<button type="button" ${onClick('inbox.metPlacePick', c.id, merged.met_place === p ? null : p)} class="${cls(
-                      'rounded-full border px-2.5 py-1 text-2xs transition-colors',
-                      merged.met_place === p ? 'border-ink bg-ink text-page' : 'border-dashed border-line text-muted',
-                    )}">${p}</button>`,
-                  )}
-                </div>`
-              : ''}`,
+      ? Group(
+          s,
+          'know',
+          'Where you know them from',
+          html`${Pills({ value: merged.met_context, options: MET_CONTEXTS.map((m) => [m, m]), change: (v) => onClick('inbox.context', id, v) })}
+            ${Text(id, merged, 'met_place', { placeholder: 'Place, school, event… (optional)' })}
+            ${Suggestions(places, merged.met_place, (v) => onClick('inbox.metPlacePick', id, v))}
+            ${Field(
+              { label: 'Met in (city)' },
+              CityPicker({
+                key: `inbox-met-city-${id}`,
+                value: { city: merged.met_city, country: merged.met_country, lat: merged.met_lat, lng: merged.met_lng },
+                change: ['inbox.placeAt', id, 'met_'],
+              }),
+            )}
+            <div class="grid grid-cols-2 gap-3">
+              ${Text(id, merged, 'met_date', { type: 'date', label: 'Met on' })}
+              ${Text(id, merged, 'introduced_by', { label: 'Introduced by' })}
+            </div>`,
+          merged.met_context ?? '',
         )
       : ''}
 
-    ${Question(
-      'Lives in',
-      CityPicker({
-        key: `inbox-city-${c.id}`,
-        value: { city: merged.city, country: merged.country, lat: merged.lat, lng: merged.lng },
-        change: ['inbox.place', c.id],
-      }),
+    ${Group(
+      s,
+      'places',
+      'Places',
+      html`${Field(
+          { label: 'Lives in' },
+          CityPicker({
+            key: `inbox-city-${id}`,
+            value: { city: merged.city, country: merged.country, lat: merged.lat, lng: merged.lng },
+            change: ['inbox.place', id],
+          }),
+        )}
+        ${Text(id, merged, 'address', { label: 'Address', placeholder: 'Street, postcode, city' })}
+        ${Field(
+          { label: 'Grew up in' },
+          CityPicker({
+            key: `inbox-origin-${id}`,
+            value: { city: merged.origin_city, country: merged.origin_country, lat: merged.origin_lat, lng: merged.origin_lng },
+            change: ['inbox.placeAt', id, 'origin_'],
+          }),
+        )}
+        ${Field(
+          { label: 'Origins' },
+          html`<div>
+            ${merged.origins.length
+              ? html`<div class="mb-1.5 flex flex-wrap gap-1.5">
+                  ${merged.origins.map(
+                    (code) => html`<button type="button" ${onClick('inbox.originRemove', id, code)} aria-label="Remove ${countryName(code)}" class="flex items-center gap-1.5 rounded-full border border-line bg-soft py-1 pl-1 pr-2.5 text-xs">
+                      ${Flag(code, 16)}${countryName(code)}${Icon('close', { size: 11, strokeWidth: 2, className: 'text-muted' })}
+                    </button>`,
+                  )}
+                </div>`
+              : ''}
+            <input class="${inputCls}" data-key="inbox-origin-query-${id}" placeholder="Add a country" value="${originQuery}" autocomplete="off" ${onInput('inbox.originQuery', id)}>
+            ${originMatches.length && originQuery
+              ? html`<div class="mt-1.5 flex flex-wrap gap-1.5">
+                  ${originMatches.map(
+                    (x) => html`<button type="button" ${onClick('inbox.originAdd', id, x.code)} class="flex items-center gap-1.5 rounded-full border border-line py-1 pl-1 pr-2.5 text-xs">${Flag(x.code, 16)}${x.name}</button>`,
+                  )}
+                </div>`
+              : ''}
+          </div>`,
+        )}`,
+      merged.city ?? '',
     )}
 
-    ${Question(
-      'Tags',
-      TagInput({ key: `inbox-tags-${c.id}`, value: merged.tags, change: ['inbox.tags', c.id], suggestions: sel.allTags() }),
+    ${Group(
+      s,
+      'tags',
+      'Tags & interests',
+      html`${Field({ label: 'Tags' }, TagInput({ key: `inbox-tags-${id}`, value: merged.tags, change: ['inbox.tags', id], suggestions: sel.allTags() }))}
+        ${Field({ label: 'Interests' }, TagInput({ key: `inbox-interests-${id}`, value: merged.interests, change: ['inbox.set', id, 'interests'] }))}`,
+      [...merged.tags, ...merged.interests].slice(0, 4).join(', '),
     )}
 
+    ${Group(
+      s,
+      'work',
+      'Work & studies',
+      html`${Pills({ value: merged.occupation, options: OCCUPATIONS, change: (v) => onClick('inbox.set', id, 'occupation', v) })}
+        <div class="grid grid-cols-2 gap-3">
+          ${Text(id, merged, 'job', { label: merged.occupation === 'retired' ? 'Former job' : 'Job' })}
+          ${Text(id, merged, 'company', { label: 'Company' })}
+        </div>
+        ${Question('Studies', Pills({ value: merged.education_level, options: EDUCATION_LEVELS, change: (v) => onClick('inbox.set', id, 'education_level', v) }))}
+        ${Text(id, merged, 'education', { label: studies ? 'School / university' : 'Studied at' })}`,
+      [merged.job, merged.company].filter(Boolean).join(' · '),
+    )}
+
+    ${Group(
+      s,
+      'name',
+      'Name & birthday',
+      html`<div class="grid grid-cols-2 gap-3">
+          ${Text(id, merged, 'first_name', { label: 'First name' })}
+          ${Text(id, merged, 'last_name', { label: 'Last name' })}
+          ${Text(id, merged, 'nickname', { label: 'Nickname' })}
+          ${Text(id, merged, 'birthday', { type: 'date', label: 'Birthday' })}
+        </div>
+        <p class="text-2xs text-muted">No year? Use 1604 — only the day and month will show.</p>`,
+      merged.birthday ? formatBirthday(merged.birthday) : '',
+    )}
+
+    ${Group(
+      s,
+      'reach',
+      'Phone, email & socials',
+      html`<div class="grid grid-cols-2 gap-3">
+          ${Text(id, merged, 'phone', { type: 'tel', label: 'Phone' })}
+          ${Text(id, merged, 'email', { type: 'email', label: 'Email' })}
+          ${SOCIALS.map(([kind, label, placeholder]) =>
+            Field(
+              { label },
+              html`<input class="${inputCls}" data-key="inbox-social-${kind}-${id}" placeholder="${placeholder}" autocapitalize="none" autocomplete="off" value="${merged.socials[kind] ?? ''}" ${onInput('inbox.social', id, kind)}>`,
+            ),
+          )}
+        </div>`,
+    )}
+
+    ${Group(
+      s,
+      'rhythm',
+      'Staying in touch',
+      html`${Question(
+          'How often would you like to be in touch?',
+          Pills({ value: merged.frequency_days, options: RHYTHMS, change: (v) => onClick('inbox.set', id, 'frequency_days', v) }),
+        )}
+        <label class="flex items-center gap-2.5 text-sm">
+          <input type="checkbox" ${merged.to_meet_again ? raw('checked') : ''} ${onChange('inbox.meetAgain', id)} class="h-4 w-4 accent-ink">
+          Worth meeting again
+        </label>`,
+      RHYTHMS.find(([v]) => v === merged.frequency_days)?.[1] ?? '',
+    )}
+
+    ${Group(
+      s,
+      'notes',
+      'Notes',
+      html`<textarea class="${inputCls} min-h-24" data-key="inbox-notes-${id}" placeholder="Anything worth remembering" ${onInput('inbox.text', id, 'notes')}>\n${merged.notes ?? ''}</textarea>
+        ${Field(
+          { label: 'Gift ideas' },
+          html`<textarea class="${inputCls} min-h-16" data-key="inbox-gifts-${id}" placeholder="Sizes, allergies, ideas" ${onInput('inbox.text', id, 'gift_notes')}>\n${merged.gift_notes ?? ''}</textarea>`,
+        )}`,
+    )}
+
+    <button type="button" ${onClick('inbox.full', id)} class="w-full py-2 text-center text-2xs text-muted underline-offset-2 hover:underline">Open the full form</button>
   </div>`;
 }
 

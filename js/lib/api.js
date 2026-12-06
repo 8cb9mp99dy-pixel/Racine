@@ -61,6 +61,8 @@ export function blankContact(partial = {}) {
         deceased_date: null,
         role: null,
         closeness: null,
+        opinion: null,
+        impression: null,
         origins: [],
         met_city: null,
         met_country: null,
@@ -95,6 +97,7 @@ export function blankInteraction(contactId, partial = {}) {
         notes: null,
         needs_reply: false,
         planned: false,
+        mood: null,
         ...partial,
     };
 }
